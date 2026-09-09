@@ -1,0 +1,171 @@
+import { useState, type FormEvent } from 'react'
+import { Link, Navigate } from 'react-router-dom'
+import { APP_NAME } from '../config/app'
+import { useAuth } from '../contexts/AuthContext'
+import { authService } from '../services/auth.service'
+import { ROLE_LABELS } from '../config/navigation'
+import { AppLogo } from '../components/layout/AppLogo'
+import { Button } from '../components/ui/Button'
+import { Input } from '../components/ui/Input'
+import { Card } from '../components/ui/Card'
+
+export function LoginPage() {
+  const { user, login } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  if (user) {
+    const redirect = user.role === 'conductor' ? '/map' : '/dashboard'
+    return <Navigate to={redirect} replace />
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+
+    if (!email.trim()) {
+      setError('Ingresa tu correo electrónico.')
+      return
+    }
+    if (!password) {
+      setError('Ingresa tu contraseña.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      await login(email.trim(), password)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar sesión.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const demoCredentials = authService.getDemoCredentials()
+
+  return (
+    <div className="min-h-screen flex">
+      {/* Panel izquierdo — decorativo */}
+      <div className="hidden lg:flex lg:w-1/2 bg-dark relative overflow-hidden items-center justify-center p-12">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-danger/10" />
+        <div
+          className="absolute inset-0 opacity-5"
+          style={{
+            backgroundImage: `radial-gradient(circle, #00AEEF 1px, transparent 1px)`,
+            backgroundSize: '30px 30px',
+          }}
+        />
+        <div className="relative text-center max-w-md animate-fade-in">
+          <AppLogo size="lg" className="justify-center mb-8" />
+          <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
+          <p className="text-white/60 leading-relaxed">
+            Encuentra dónde estacionar antes de llegar. Información en tiempo real del estacionamiento tarifado en el Cercado de Cochabamba.
+          </p>
+        </div>
+      </div>
+
+      {/* Panel derecho — formulario */}
+      <div className="flex-1 flex items-center justify-center p-6 bg-surface-muted">
+        <div className="w-full max-w-md animate-fade-in">
+          <div className="lg:hidden mb-8 flex justify-center">
+            <AppLogo size="md" />
+          </div>
+
+          <Card padding="lg">
+            <h1 className="text-2xl font-bold text-dark mb-1">Iniciar sesión</h1>
+            <p className="text-sm text-text-secondary mb-6">
+              Ingresa tus credenciales para acceder al sistema.
+            </p>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input
+                label="Correo electrónico"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@correo.com"
+                autoComplete="email"
+                disabled={loading}
+              />
+              <Input
+                label="Contraseña"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                disabled={loading}
+              />
+
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                  />
+                  <span className="text-sm text-text-secondary">Recordarme</span>
+                </label>
+                <button
+                  type="button"
+                  className="text-sm text-primary hover:text-primary-dark transition-colors"
+                  onClick={() => setError('Función disponible cuando Firebase Auth esté configurado.')}
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
+              </div>
+
+              {error && (
+                <div
+                  className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-sm text-danger"
+                  role="alert"
+                >
+                  {error}
+                </div>
+              )}
+
+              <Button type="submit" fullWidth loading={loading} size="lg">
+                Iniciar sesión
+              </Button>
+            </form>
+          </Card>
+
+          {!authService.isConfigured && (
+            <Card className="mt-4" padding="sm">
+              <p className="text-xs font-medium text-text-secondary mb-2 px-1">
+                Credenciales de demostración (modo desarrollo):
+              </p>
+              <div className="space-y-1">
+                {demoCredentials.map((cred) => (
+                  <button
+                    key={cred.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(cred.email)
+                      setPassword(cred.password)
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-surface-muted transition-colors"
+                  >
+                    <span className="font-medium text-dark">{ROLE_LABELS[cred.role]}</span>
+                    <span className="text-text-secondary block">{cred.email}</span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <p className="text-center text-sm text-text-secondary mt-6">
+            <Link to="/" className="text-primary hover:text-primary-dark transition-colors">
+              ← Volver al inicio
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
