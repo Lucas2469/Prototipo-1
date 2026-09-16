@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  /* Paleta estricta: cyan, rojo, negro y blanco */
+  --color-primary: #00799f;
+  --color-primary-dark: #00637f;
+  --color-primary-light: #00aeef;
+  --color-primary-bright: #00aeef;
+
+  /* Superficies "siempre oscuras" (sidebar, panel de login, nav de landing).
+     No cambian con el modo claro/oscuro: son parte de la identidad de marca. */
+  --color-dark: #08090a;
+  --color-dark-secondary: #111315;
+
+  /* Tokens de tema: cambian de valor dentro de .dark { } más abajo */
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f6f8;
+  --color-ink: #08090a;
+  --color-text-secondary: #4b5563;
+  --color-border: #e5e7eb;
+
+  --color-danger: #d0161d;
+  --color-success: #00799f;
+  --color-occupied: #374151;
+  --color-unknown: #52525b;
+
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.05);
+}
+
+/* Modo oscuro: se activa agregando la clase "dark" al elemento <html>.
+   Solo redefinimos los tokens de tema; --color-primary/danger/dark
+   se mantienen iguales para conservar la paleta e identidad de marca. */
+.dark {
+  --color-surface: #141618;
+  --color-surface-muted: #0a0b0c;
+  --color-ink: #f5f6f7;
+  --color-text-secondary: #9ca3af;
+  --color-border: #2a2d31;
+  --color-primary: #00aeef;
+  --color-primary-dark: #33c1f5;
+  --color-occupied: #9ca3af;
+  --color-unknown: #9ca3af;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse-subtle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.3s ease-out forwards;
+}
+
+.animate-pulse-subtle {
+  animation: pulse-subtle 1.5s ease-in-out infinite;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-border) 50%, var(--color-surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 0;
+}

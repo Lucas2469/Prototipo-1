@@ -1,0 +1,37 @@
+import { Search } from 'lucide-react'
+import { cn } from '../../utils/cn'
+
+interface SearchBarProps {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  className?: string
+}
+
+export function SearchBar({
+  value,
+  onChange,
+  placeholder = 'Buscar...',
+  className,
+}: SearchBarProps) {
+  return (
+    <div className={cn('relative', className)}>
+      <Search
+        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none"
+        aria-hidden="true"
+      />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={cn(
+          'w-full h-10 pl-9 pr-3 rounded-lg border border-border bg-surface text-sm text-ink',
+          'placeholder:text-text-secondary/60 transition-colors duration-200',
+          'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
+        )}
+        aria-label={placeholder}
+      />
+    </div>
+  )
+}
