@@ -1,58 +1,54 @@
 import { useState } from 'react'
-import { BellOff } from 'lucide-react'
+import { BellOff, CheckCheck } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
-import { NotificationItem } from '../components/ui/NotificationItem'
+import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
+import { NotificationItem } from '../components/ui/NotificationItem'
 import { Tabs } from '../components/ui/Tabs'
-import { Alert } from '../components/ui/Alert'
-import { MOCK_NOTIFICATIONS } from '../mock/data'
+import { useUserNotifications } from '../hooks/useLiveData'
+import { notificationsService } from '../services/notifications.service'
 
 export function NotificationsPage() {
-  const [notifications, setNotifications] = useState(MOCK_NOTIFICATIONS)
-  const [activeTab, setActiveTab] = useState('all')
+  const notifications = useUserNotifications()
+  const [tab, setTab] = useState('all')
 
-  const unreadCount = notifications.filter((n) => !n.read).length
-
-  const filtered = notifications.filter((n) => {
-    if (activeTab === 'unread') return !n.read
-    if (activeTab === 'read') return n.read
-    return true
-  })
-
-  const handleMarkRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
-    )
-  }
+  const unread = notifications.filter((n) => !n.read)
+  const filtered = notifications.filter((n) =>
+    tab === 'all' ? true : tab === 'unread' ? !n.read : n.read,
+  )
 
   return (
-    <div className="animate-fade-in">
+    <div className="animate-fade-in max-w-4xl">
       <PageHeader
         title="Notificaciones"
-        description="Alertas y actualizaciones del sistema."
+        description="Avisos de disponibilidad, cámaras y vehículos mal estacionados."
+        action={
+          unread.length > 0 && (
+            <Button variant="outline" onClick={() => notificationsService.markRead(unread.map((n) => n.id))}>
+              <CheckCheck className="h-4 w-4" />
+              Marcar todas como leídas
+            </Button>
+          )
+        }
       />
 
-      <Alert variant="info" className="mb-4">
-        Datos de demostración — las notificaciones en tiempo real se conectarán con Firestore.
-      </Alert>
-
       <Tabs
-        className="mb-4"
-        activeTab={activeTab}
-        onChange={setActiveTab}
+        className="mb-4 w-fit"
+        activeTab={tab}
+        onChange={setTab}
         tabs={[
           { id: 'all', label: 'Todas', count: notifications.length },
-          { id: 'unread', label: 'No leídas', count: unreadCount },
+          { id: 'unread', label: 'No leídas', count: unread.length },
           { id: 'read', label: 'Leídas' },
         ]}
       />
 
       <div className="space-y-2">
-        {filtered.map((notif) => (
+        {filtered.map((notification) => (
           <NotificationItem
-            key={notif.id}
-            notification={notif}
-            onMarkRead={handleMarkRead}
+            key={notification.id}
+            notification={notification}
+            onMarkRead={(id) => notificationsService.markRead([id])}
           />
         ))}
       </div>

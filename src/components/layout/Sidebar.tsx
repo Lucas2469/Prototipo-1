@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
+  Hand,
   AlertTriangle,
   BarChart3,
   Bell,
@@ -28,6 +29,7 @@ import { AppLogo } from './AppLogo'
 
 const iconMap: Record<string, React.ElementType> = {
   LayoutDashboard,
+  Hand,
   Map,
   Users,
   ParkingCircle,

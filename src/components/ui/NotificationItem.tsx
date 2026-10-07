@@ -7,6 +7,7 @@ import type { AppNotification } from '../../types'
 
 const typeLabels: Record<AppNotification['type'], string> = {
   availability: 'Disponibilidad',
+  proximity: 'Proximidad',
   alert: 'Alerta',
   camera: 'Cámara',
   misplaced_vehicle: 'Vehículo mal estacionado',

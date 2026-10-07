@@ -1,0 +1,103 @@
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { KeyRound, Mail } from 'lucide-react'
+import { APP_NAME } from '../config/app'
+import { validateEmail } from '../core/validation'
+import { AppLogo } from '../components/layout/AppLogo'
+import { Alert } from '../components/ui/Alert'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { Input } from '../components/ui/Input'
+import { authService } from '../services/auth.service'
+
+/** Recuperación de credenciales (perfil, módulo 5.1) */
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    const emailError = validateEmail(email)
+    if (emailError) {
+      setError(emailError)
+      return
+    }
+
+    setLoading(true)
+    try {
+      await authService.sendPasswordReset(email)
+      setSent(true)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enviar el correo.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex">
+      <div className="hidden lg:flex lg:w-1/2 bg-dark relative overflow-hidden items-center justify-center p-12">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-danger/10" />
+        <div className="relative text-center max-w-md animate-fade-in">
+          <AppLogo size="lg" inverted className="justify-center mb-8" />
+          <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
+          <p className="text-white/70 leading-relaxed">
+            Te enviamos un enlace seguro para que definas una contraseña nueva.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex-1 flex items-center justify-center p-6 bg-surface-muted">
+        <div className="w-full max-w-md animate-fade-in">
+          <Card padding="lg">
+            <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+              <KeyRound className="h-6 w-6" />
+            </div>
+            <h1 className="text-2xl font-bold text-ink mb-1">Recuperar contraseña</h1>
+
+            {sent ? (
+              <>
+                <Alert variant="success" className="mt-4">
+                  Si <strong>{email}</strong> corresponde a una cuenta registrada, recibirás un correo
+                  con el enlace para restablecer tu contraseña. Revisa también la carpeta de spam.
+                </Alert>
+                <Button className="mt-4" fullWidth variant="outline" onClick={() => setSent(false)}>
+                  Enviar a otro correo
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-text-secondary mb-6">
+                  Ingresa el correo de tu cuenta y te enviaremos el enlace de restablecimiento.
+                </p>
+                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                  <Input
+                    label="Correo electrónico"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                  />
+                  {error && <Alert variant="danger">{error}</Alert>}
+                  <Button type="submit" fullWidth size="lg" loading={loading}>
+                    <Mail className="h-4 w-4" />
+                    Enviar enlace
+                  </Button>
+                </form>
+              </>
+            )}
+
+            <p className="text-sm text-text-secondary text-center mt-6">
+              <Link to="/login" className="text-primary hover:text-primary-dark">
+                ← Volver a iniciar sesión
+              </Link>
+            </p>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -336,7 +336,7 @@ export const MOCK_REPORTS: ReportSummary[] = [
     id: 'rep-003',
     title: 'Utilización de carriles',
     description: 'Comparativa de utilización entre carriles activos.',
-    type: 'utilization',
+    type: 'occupancy',
     generatedAt: new Date(Date.now() - 259200000).toISOString(),
     period: 'Mes actual',
   },
@@ -357,6 +357,11 @@ export const MOCK_SETTINGS: SystemSettings = {
   contingencyModeEnabled: true,
   mapDefaultZoom: 15,
   dataRetentionDays: 90,
+  confidenceThreshold: 0.45,
+  overlapThreshold: 0.35,
+  proximityRadiusMeters: 300,
+  angleToleranceDeg: 25,
+  defaultModelKey: 'yolov8n',
 }
 
 export function getMockRates(): LaneRate[] {

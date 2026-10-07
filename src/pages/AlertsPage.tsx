@@ -1,125 +1,147 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, CheckCircle, Clock } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Clock, Eye } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
-import { Tabs } from '../components/ui/Tabs'
-import { Card } from '../components/ui/Card'
 import { Badge } from '../components/ui/Badge'
-import { Alert } from '../components/ui/Alert'
-import { MOCK_ALERTS } from '../mock/data'
-import { formatDate } from '../utils/cn'
-import type { AlertSeverity, AlertStatus, SystemAlert } from '../types'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { Tabs } from '../components/ui/Tabs'
+import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../contexts/ToastContext'
+import { useAlerts, useScopedLanes } from '../hooks/useLiveData'
+import { notificationsService } from '../services/notifications.service'
+import type { AlertSeverity, AlertStatus } from '../types'
+import { cn, formatDate } from '../utils/cn'
 
-const severityConfig: Record<
-  AlertSeverity,
-  { label: string; variant: 'danger' | 'warning' | 'neutral' }
-> = {
+const SEVERITY: Record<AlertSeverity, { label: string; variant: 'danger' | 'warning' | 'neutral' }> = {
   critical: { label: 'Crítica', variant: 'danger' },
   warning: { label: 'Advertencia', variant: 'warning' },
   info: { label: 'Informativa', variant: 'neutral' },
 }
 
-const statusConfig: Record<AlertStatus, { label: string; icon: typeof Clock }> = {
+const STATUS: Record<AlertStatus, { label: string; icon: typeof Clock }> = {
   pending: { label: 'Pendiente', icon: Clock },
-  acknowledged: { label: 'Reconocida', icon: AlertTriangle },
+  acknowledged: { label: 'Reconocida', icon: Eye },
   resolved: { label: 'Resuelta', icon: CheckCircle },
 }
 
-function AlertCard({ alert }: { alert: SystemAlert }) {
-  const severity = severityConfig[alert.severity]
-  const status = statusConfig[alert.status]
-  const StatusIcon = status.icon
+export function AlertsPage() {
+  const { user } = useAuth()
+  const { toast } = useToast()
+  const alerts = useAlerts()
+  const lanes = useScopedLanes()
+  const [tab, setTab] = useState('pending')
 
-  const content = (
-    <Card
-      className={
-        alert.status === 'pending' && alert.severity === 'critical'
-          ? 'border-l-4 border-l-danger'
-          : alert.status === 'pending'
-            ? 'border-l-4 border-l-warning'
-            : ''
-      }
-      hover={!!alert.link}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap mb-1">
-            <h3 className="font-semibold text-dark text-sm">{alert.title}</h3>
-            <Badge variant={severity.variant}>{severity.label}</Badge>
-          </div>
-          <p className="text-sm text-text-secondary">{alert.message}</p>
-          <div className="flex items-center gap-4 mt-2 text-xs text-text-secondary">
-            <span className="flex items-center gap-1">
-              <StatusIcon className="h-3.5 w-3.5" />
-              {status.label}
-            </span>
-            <span>{alert.source}</span>
-            <span>{formatDate(alert.createdAt)}</span>
-          </div>
-        </div>
-      </div>
-    </Card>
+  const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
+  const scoped = useMemo(
+    () =>
+      alerts.filter((alert) =>
+        alert.laneId ? laneIds.includes(alert.laneId) : user?.role === 'admin_sistema',
+      ),
+    [alerts, laneIds, user?.role],
   )
 
-  if (alert.link) {
-    return (
-      <Link to={alert.link} className="block">
-        {content}
-      </Link>
-    )
-  }
-
-  return content
-}
-
-export function AlertsPage() {
-  const [activeTab, setActiveTab] = useState('all')
-  const alerts = MOCK_ALERTS
-
-  const filtered = alerts.filter((a) => {
-    if (activeTab === 'all') return true
-    if (activeTab === 'pending') return a.status === 'pending'
-    if (activeTab === 'critical') return a.severity === 'critical'
-    return a.status === 'resolved'
+  const filtered = scoped.filter((alert) => {
+    if (tab === 'pending') return alert.status === 'pending'
+    if (tab === 'acknowledged') return alert.status === 'acknowledged'
+    if (tab === 'critical') return alert.severity === 'critical' && alert.status !== 'resolved'
+    if (tab === 'resolved') return alert.status === 'resolved'
+    return true
   })
 
-  const pendingCount = alerts.filter((a) => a.status === 'pending').length
-  const criticalCount = alerts.filter((a) => a.severity === 'critical').length
+  const setStatus = async (id: string, status: AlertStatus) => {
+    try {
+      await notificationsService.setAlertStatus(id, status)
+      toast(status === 'resolved' ? 'Alerta resuelta.' : 'Alerta reconocida.', 'success')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'No se pudo actualizar la alerta.', 'error')
+    }
+  }
 
   return (
     <div className="animate-fade-in">
       <PageHeader
         title="Alertas"
-        description="Centro de alertas y eventos del sistema."
+        description="Fallas de cámara, contingencias y eventos detectados por el sistema."
       />
 
-      <Alert variant="info" className="mb-4">
-        Datos de demostración — las alertas se generarán automáticamente cuando el backend esté
-        activo.
-      </Alert>
-
       <Tabs
-        className="mb-4"
-        activeTab={activeTab}
-        onChange={setActiveTab}
+        className="mb-4 w-fit"
+        activeTab={tab}
+        onChange={setTab}
         tabs={[
-          { id: 'all', label: 'Todas', count: alerts.length },
-          { id: 'pending', label: 'Pendientes', count: pendingCount },
-          { id: 'critical', label: 'Críticas', count: criticalCount },
+          { id: 'pending', label: 'Pendientes', count: scoped.filter((a) => a.status === 'pending').length },
+          { id: 'acknowledged', label: 'Reconocidas', count: scoped.filter((a) => a.status === 'acknowledged').length },
+          {
+            id: 'critical',
+            label: 'Críticas',
+            count: scoped.filter((a) => a.severity === 'critical' && a.status !== 'resolved').length,
+          },
           { id: 'resolved', label: 'Resueltas' },
+          { id: 'all', label: 'Todas', count: scoped.length },
         ]}
       />
 
       <div className="space-y-3">
-        {filtered.map((alert) => (
-          <AlertCard key={alert.id} alert={alert} />
-        ))}
+        {filtered.map((alert) => {
+          const severity = SEVERITY[alert.severity]
+          const status = STATUS[alert.status]
+          const StatusIcon = status.icon
+          return (
+            <Card
+              key={alert.id}
+              className={cn(
+                alert.status === 'pending' && alert.severity === 'critical' && 'border-l-4 border-l-danger',
+                alert.status === 'pending' && alert.severity !== 'critical' && 'border-l-4 border-l-ink',
+              )}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <h3 className="font-semibold text-ink text-sm">{alert.title}</h3>
+                    <Badge variant={severity.variant}>{severity.label}</Badge>
+                  </div>
+                  <p className="text-sm text-text-secondary">{alert.message}</p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-text-secondary">
+                    <span className="flex items-center gap-1">
+                      <StatusIcon className="h-3.5 w-3.5" />
+                      {status.label}
+                    </span>
+                    <span>{alert.source}</span>
+                    <span>{formatDate(alert.createdAt)}</span>
+                  </div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  {alert.link && (
+                    <Link to={alert.link}>
+                      <Button size="sm" variant="ghost">Ver</Button>
+                    </Link>
+                  )}
+                  {alert.status === 'pending' && (
+                    <Button size="sm" variant="outline" onClick={() => setStatus(alert.id, 'acknowledged')}>
+                      Reconocer
+                    </Button>
+                  )}
+                  {alert.status !== 'resolved' && (
+                    <Button size="sm" onClick={() => setStatus(alert.id, 'resolved')}>
+                      Resolver
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Card>
+          )
+        })}
       </div>
 
       {filtered.length === 0 && (
         <Card className="text-center py-12">
-          <CheckCircle className="h-8 w-8 text-primary mx-auto mb-3" />
-          <p className="font-medium text-dark">Sin alertas en esta categoría</p>
+          {tab === 'resolved' ? (
+            <AlertTriangle className="h-8 w-8 text-text-secondary mx-auto mb-3" />
+          ) : (
+            <CheckCircle className="h-8 w-8 text-primary mx-auto mb-3" />
+          )}
+          <p className="font-medium text-ink">Sin alertas en esta categoría</p>
           <p className="text-sm text-text-secondary mt-1">
             No hay alertas que coincidan con el filtro seleccionado.
           </p>

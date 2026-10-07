@@ -21,6 +21,12 @@ vision/__pycache__
 vision/serviceAccountKey.json
 vision/*.pt
 
+# Videos de prueba: son pesados y no aportan al repositorio.
+# El que ya está versionado (vision/parking_test.mp4) puede sacarse del
+# seguimiento con:  git rm --cached vision/parking_test.mp4
+vision/*.mp4
+vision/*.avi
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

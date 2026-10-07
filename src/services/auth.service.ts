@@ -1,43 +1,64 @@
+/**
+ * Autenticación (perfil, módulo 5.1): inicio de sesión, registro de
+ * conductores y recuperación de credenciales.
+ *
+ * Con Firebase configurado usa Firebase Authentication + el perfil en
+ * users/{uid}. Sin credenciales (.env vacío) usa cuentas de demostración.
+ */
+
 import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
-  onAuthStateChanged,
+  updatePassword,
+  updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from '../config/firebase'
+import { authErrorMessage, validatePassword } from '../core/validation'
+import type { RegistrationInput } from '../core/validation'
 import { MOCK_USERS } from '../mock/data'
 import type { AppUser, UserRole } from '../types'
+import { nowIso } from './firestore.helpers'
+import { mockStore } from './mock.store'
+import { DEFAULT_NOTIFICATION_PREFS, usersService } from './users.service'
 
 const MOCK_STORAGE_KEY = 'prototype1_mock_user'
 
-function getMockUserByEmail(email: string): AppUser | null {
-  return MOCK_USERS.find((u) => u.email === email) ?? null
-}
+/** true mientras se crea una cuenta nueva (cuenta de Auth creada, perfil aún no) */
+let registering = false
 
 function getStoredMockUser(): AppUser | null {
   try {
     const stored = localStorage.getItem(MOCK_STORAGE_KEY)
-    return stored ? (JSON.parse(stored) as AppUser) : null
+    if (!stored) return null
+    const parsed = JSON.parse(stored) as AppUser
+    // Se relee del almacén para reflejar cambios de rol/perfil hechos en la app
+    return mockStore.get('users').find((u) => u.uid === parsed.uid) ?? parsed
   } catch {
     return null
   }
 }
 
 function storeMockUser(user: AppUser | null) {
-  if (user) {
-    localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(user))
-  } else {
-    localStorage.removeItem(MOCK_STORAGE_KEY)
+  try {
+    if (user) localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(user))
+    else localStorage.removeItem(MOCK_STORAGE_KEY)
+  } catch {
+    // Sin localStorage disponible: la sesión dura lo que la pestaña
   }
 }
 
 async function fetchUserProfile(uid: string): Promise<AppUser | null> {
   if (!db) return null
-  const docRef = doc(db, 'users', uid)
-  const snapshot = await getDoc(docRef)
+  const snapshot = await getDoc(doc(db, 'users', uid))
   if (!snapshot.exists()) return null
-  return snapshot.data() as AppUser
+  return { ...(snapshot.data() as AppUser), uid }
 }
 
 export const authService = {
@@ -45,25 +66,102 @@ export const authService = {
 
   async login(email: string, password: string): Promise<AppUser> {
     if (isFirebaseConfigured && auth) {
-      const credential = await signInWithEmailAndPassword(auth, email, password)
-      const profile = await fetchUserProfile(credential.user.uid)
-      if (!profile) {
-        throw new Error('No se encontró el perfil del usuario.')
+      try {
+        const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
+        const profile = await fetchUserProfile(credential.user.uid)
+        if (!profile) {
+          throw new Error(
+            'Tu cuenta existe, pero no tiene perfil en la colección "users". Pide al administrador que cree users/{tu-uid} (ver manual técnico, sección 5).',
+          )
+        }
+        if (profile.active === false) {
+          await signOut(auth)
+          throw new Error('Esta cuenta está deshabilitada. Contacta al administrador del sistema.')
+        }
+        void usersService.registerLogin(profile.uid)
+        return profile
+      } catch (error) {
+        throw new Error(authErrorMessage(error))
       }
-      return profile
     }
 
-    // Mock auth para desarrollo sin Firebase
-    await new Promise((r) => setTimeout(r, 800))
-    const mockUser = getMockUserByEmail(email)
+    // Modo demostración
+    await new Promise((r) => setTimeout(r, 500))
+    const mockUser =
+      mockStore.get('users').find((u) => u.email === email.trim().toLowerCase()) ??
+      MOCK_USERS.find((u) => u.email === email.trim().toLowerCase()) ??
+      null
     if (!mockUser) {
-      throw new Error('Credenciales inválidas. Usa conductor@demo.local, admin.carril@demo.local o admin@demo.local')
+      throw new Error(
+        'Credenciales inválidas. Usa conductor@demo.local, admin.carril@demo.local o admin@demo.local',
+      )
     }
-    if (password.length < 4) {
-      throw new Error('Contraseña incorrecta.')
+    if (password.length < 4) throw new Error('Contraseña incorrecta.')
+    if (mockUser.active === false) {
+      throw new Error('Esta cuenta está deshabilitada. Contacta al administrador del sistema.')
     }
     storeMockUser(mockUser)
     return mockUser
+  },
+
+  /** Registro público: crea la cuenta y su perfil con rol conductor */
+  async register(input: RegistrationInput): Promise<AppUser> {
+    const email = input.email.trim().toLowerCase()
+    const displayName = input.displayName.trim()
+
+    if (isFirebaseConfigured && auth) {
+      // Mientras dura el alta, el listener de sesión no debe tratar "sin perfil todavía" como "sin sesión"
+      registering = true
+      let created: FirebaseUser | null = null
+      try {
+        const credential = await createUserWithEmailAndPassword(auth, email, input.password)
+        created = credential.user
+        await updateProfile(credential.user, { displayName })
+        // El registro público siempre crea conductores (las reglas de Firestore lo exigen).
+        // Los roles administrativos los asigna el administrador del sistema desde Usuarios.
+        const profile: AppUser = {
+          uid: credential.user.uid,
+          email,
+          displayName,
+          role: 'conductor',
+          active: true,
+          createdAt: nowIso(),
+          phone: input.phone?.trim() || undefined,
+          assignedLaneIds: [],
+          followedLaneIds: [],
+          notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+        }
+        await usersService.createProfile(profile)
+        return profile
+      } catch (error) {
+        // Si falló el perfil, se elimina la cuenta recién creada para poder reintentar el registro
+        if (created) await created.delete().catch(() => undefined)
+        throw new Error(authErrorMessage(error))
+      } finally {
+        registering = false
+      }
+    }
+
+    await new Promise((r) => setTimeout(r, 400))
+    const users = mockStore.get('users')
+    if (users.some((u) => u.email === email)) {
+      throw new Error('Ya existe una cuenta registrada con este correo.')
+    }
+    const profile: AppUser = {
+      uid: `mock-${Date.now().toString(36)}`,
+      email,
+      displayName,
+      role: 'conductor',
+      active: true,
+      createdAt: nowIso(),
+      phone: input.phone?.trim() || undefined,
+      assignedLaneIds: [],
+      followedLaneIds: [],
+      notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+    }
+    mockStore.set('users', [...users, profile])
+    storeMockUser(profile)
+    return profile
   },
 
   async logout(): Promise<void> {
@@ -82,12 +180,52 @@ export const authService = {
           return
         }
         const profile = await fetchUserProfile(firebaseUser.uid)
-        callback(profile)
+        if (!profile && registering) return
+        callback(profile && profile.active !== false ? profile : null)
       })
     }
 
     callback(getStoredMockUser())
     return () => {}
+  },
+
+  /** Recuperación de credenciales: envía el correo de restablecimiento */
+  async sendPasswordReset(email: string): Promise<void> {
+    if (isFirebaseConfigured && auth) {
+      try {
+        await sendPasswordResetEmail(auth, email.trim().toLowerCase())
+      } catch (error) {
+        throw new Error(authErrorMessage(error))
+      }
+      return
+    }
+    await new Promise((r) => setTimeout(r, 400))
+    throw new Error(
+      'La recuperación por correo requiere Firebase configurado (.env). En modo demostración la contraseña de las cuentas de prueba es demo1234.',
+    )
+  },
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const passwordError = validatePassword(newPassword)
+    if (passwordError) throw new Error(passwordError)
+
+    if (isFirebaseConfigured && auth?.currentUser?.email) {
+      try {
+        const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword)
+        await reauthenticateWithCredential(auth.currentUser, credential)
+        await updatePassword(auth.currentUser, newPassword)
+      } catch (error) {
+        throw new Error(authErrorMessage(error))
+      }
+      return
+    }
+    throw new Error('El cambio de contraseña requiere Firebase configurado (.env).')
+  },
+
+  /** Refresca el perfil del usuario actual desde la base */
+  async refreshProfile(uid: string): Promise<AppUser | null> {
+    if (isFirebaseConfigured) return fetchUserProfile(uid)
+    return mockStore.get('users').find((u) => u.uid === uid) ?? null
   },
 
   getDemoCredentials(): Array<{ email: string; role: UserRole; password: string }> {

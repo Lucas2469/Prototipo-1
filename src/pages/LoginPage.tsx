@@ -111,13 +111,12 @@ export function LoginPage() {
                   />
                   <span className="text-sm text-text-secondary">Recordarme</span>
                 </label>
-                <button
-                  type="button"
+                <Link
+                  to="/forgot-password"
                   className="text-sm text-primary hover:text-primary-dark transition-colors"
-                  onClick={() => setError('Función disponible cuando Firebase Auth esté configurado.')}
                 >
                   ¿Olvidaste tu contraseña?
-                </button>
+                </Link>
               </div>
 
               {error && (
@@ -160,6 +159,13 @@ export function LoginPage() {
           )}
 
           <p className="text-center text-sm text-text-secondary mt-6">
+            ¿Eres conductor y no tienes cuenta?{' '}
+            <Link to="/register" className="text-primary font-medium hover:text-primary-dark">
+              Regístrate
+            </Link>
+          </p>
+
+          <p className="text-center text-sm text-text-secondary mt-3">
             <Link to="/" className="text-primary hover:text-primary-dark transition-colors">
               ← Volver al inicio
             </Link>

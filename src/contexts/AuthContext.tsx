@@ -1,18 +1,24 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react'
+import type { RegistrationInput } from '../core/validation'
 import { authService } from '../services/auth.service'
 import type { AppUser } from '../types'
 
 interface AuthContextValue {
   user: AppUser | null
   loading: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string) => Promise<AppUser>
+  register: (input: RegistrationInput) => Promise<AppUser>
   logout: () => Promise<void>
+  /** Vuelve a leer el perfil desde la base (tras editar datos o cambiar el rol) */
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -29,21 +35,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe
   }, [])
 
-  const login = async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string) => {
     const appUser = await authService.login(email, password)
     setUser(appUser)
-  }
+    return appUser
+  }, [])
 
-  const logout = async () => {
+  const register = useCallback(async (input: RegistrationInput) => {
+    const appUser = await authService.register(input)
+    setUser(appUser)
+    return appUser
+  }, [])
+
+  const logout = useCallback(async () => {
     await authService.logout()
     setUser(null)
-  }
+  }, [])
 
-  return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
-      {children}
-    </AuthContext.Provider>
+  const refreshUser = useCallback(async () => {
+    if (!user) return
+    const fresh = await authService.refreshProfile(user.uid)
+    if (fresh) setUser(fresh)
+  }, [user])
+
+  const value = useMemo(
+    () => ({ user, loading, login, register, logout, refreshUser }),
+    [user, loading, login, register, logout, refreshUser],
   )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

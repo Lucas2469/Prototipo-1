@@ -4,18 +4,19 @@
  * El paquete "firebase" (SDK modular) resuelve de forma distinta según el
  * tipo de módulo: en ESM puro de Node a veces no encuentra el archivo
  * correcto (error ERR_MODULE_NOT_FOUND), pero con require() (CommonJS)
- * sí resuelve bien. Por eso este script usa .cjs y require() en vez de
- * import.
+ * sí resuelve bien. Por eso este script usa .cjs y require() en vez de import.
+ *
+ * Siembra: carriles, espacios (con su región de interés para la detección por
+ * espacio), cámaras y la configuración del sistema.
  *
  * REQUISITOS ANTES DE CORRERLO:
- *  1. Tener un archivo .env en la raíz del proyecto con las 6 variables
- *     VITE_FIREBASE_* ya completas (el mismo .env que usa la app).
- *  2. Que las reglas de Firestore permitan escritura sin autenticación,
- *     aunque sea temporalmente (ver scripts/seedFirestore.js para el
- *     bloque de reglas de ejemplo). Después de sembrar, vuelve a
- *     restringirlas.
+ *  1. Tener un archivo .env en la raíz con las 6 variables VITE_FIREBASE_*.
+ *  2. Que las reglas de Firestore permitan la escritura (modo de prueba, o
+ *     inicia sesión como admin_sistema antes de restringirlas). Después de
+ *     sembrar, despliega las reglas definitivas:
+ *         firebase deploy --only firestore:rules
  *
- * CÓMO CORRERLO (desde la raíz del proyecto, con Node ya instalado):
+ * CÓMO CORRERLO (desde la raíz del proyecto):
  *
  *     node scripts/seedFirestore.cjs
  */
@@ -35,9 +36,7 @@ function loadEnv(path) {
     if (!trimmed || trimmed.startsWith('#')) continue
     const eq = trimmed.indexOf('=')
     if (eq === -1) continue
-    const key = trimmed.slice(0, eq).trim()
-    const value = trimmed.slice(eq + 1).trim()
-    env[key] = value
+    env[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim()
   }
   return env
 }
@@ -46,7 +45,9 @@ let env
 try {
   env = loadEnv(envPath)
 } catch {
-  console.error(`No se pudo leer ${envPath}. Crea el archivo .env con tus credenciales de Firebase antes de sembrar datos.`)
+  console.error(
+    `No se pudo leer ${envPath}. Crea el archivo .env con tus credenciales de Firebase antes de sembrar datos.`,
+  )
   process.exit(1)
 }
 
@@ -69,6 +70,29 @@ const db = getFirestore(app)
 
 const now = new Date().toISOString()
 
+/**
+ * Distribuye las regiones de interés sobre el fotograma.
+ * Misma lógica que autoDistributeRois() en src/core/vision.ts: es el punto de
+ * partida del mapeo, que luego se ajusta desde la app (Cámaras → Mapeo).
+ */
+function autoDistributeRois(count) {
+  if (count <= 0) return []
+  const rows = count > 8 ? 2 : 1
+  const perRow = Math.ceil(count / rows)
+  const marginX = 0.04
+  const gap = 0.012
+  const w = (1 - marginX * 2 - gap * (perRow - 1)) / perRow
+  const rowTops = rows === 1 ? [0.5] : [0.3, 0.64]
+  const h = rows === 1 ? 0.3 : 0.26
+  const round = (n) => Math.round(n * 1000) / 1000
+
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / perRow)
+    const col = i % perRow
+    return { x: round(marginX + col * (w + gap)), y: rowTops[row], w: round(w), h }
+  })
+}
+
 const LANES = [
   {
     id: 'lane-001',
@@ -84,6 +108,7 @@ const LANES = [
       { day: 'Sáb', open: '09:00', close: '14:00' },
     ],
     cameraId: 'cam-001',
+    cameraName: 'Cámara Heroínas Norte',
     spaces: [
       'occupied', 'available', 'available', 'occupied', 'occupied', 'available',
       'occupied', 'camera_offline', 'available', 'occupied', 'available', 'occupied',
@@ -100,6 +125,7 @@ const LANES = [
     currency: 'BOB',
     schedules: [{ day: 'Lun-Dom', open: '07:00', close: '22:00' }],
     cameraId: 'cam-002',
+    cameraName: 'Cámara Ravelo',
     spaces: [
       'occupied', 'occupied', 'available', 'occupied', 'occupied',
       'available', 'occupied', 'occupied',
@@ -128,20 +154,38 @@ const LANES = [
     currency: 'BOB',
     schedules: [{ day: 'Lun-Sáb', open: '08:00', close: '19:00' }],
     cameraId: 'cam-004',
+    cameraName: 'Cámara España',
     spaces: ['occupied', 'available', 'available', 'occupied', 'available', 'available'],
   },
 ]
 
+const SETTINGS = {
+  refreshIntervalSeconds: 30,
+  notificationsEnabled: true,
+  emailAlertsEnabled: false,
+  contingencyModeEnabled: true,
+  mapDefaultZoom: 15,
+  dataRetentionDays: 90,
+  confidenceThreshold: 0.45,
+  overlapThreshold: 0.35,
+  proximityRadiusMeters: 300,
+  // Desviación máxima antes de reportar un vehículo torcido. Solo se aplica
+  // con modelos de caja orientada (yolov8n-obb): ver src/core/models.ts.
+  angleToleranceDeg: 25,
+  defaultModelKey: 'yolov8n',
+}
+
 async function seed() {
   const batch = writeBatch(db)
+  let cameraCount = 0
 
   for (const laneDef of LANES) {
-    const { spaces: spaceStatuses, ...laneFields } = laneDef
+    const { spaces: spaceStatuses, cameraName, ...laneFields } = laneDef
     const available = spaceStatuses.filter((s) => s === 'available').length
     const occupied = spaceStatuses.filter((s) => s === 'occupied').length
+    const rois = autoDistributeRois(spaceStatuses.length)
 
-    const laneRef = doc(db, 'lanes', laneDef.id)
-    batch.set(laneRef, {
+    batch.set(doc(db, 'lanes', laneDef.id), {
       ...laneFields,
       totalSpaces: spaceStatuses.length,
       availableSpaces: available,
@@ -151,21 +195,56 @@ async function seed() {
 
     spaceStatuses.forEach((status, i) => {
       const spaceId = `sp-${laneDef.id}-${String(i + 1).padStart(2, '0')}`
-      const spaceRef = doc(db, 'spaces', spaceId)
-      batch.set(spaceRef, {
+      batch.set(doc(db, 'spaces', spaceId), {
         id: spaceId,
         laneId: laneDef.id,
         number: i + 1,
         label: String(i + 1).padStart(2, '0'),
         status,
         lastUpdated: now,
+        source: 'vision',
+        // Región de interés: permite la detección por espacio en vez del
+        // conteo simple. Se ajusta luego desde la app con el video real.
+        roi: rois[i],
+        ...(laneDef.cameraId ? { cameraId: laneDef.cameraId } : {}),
       })
     })
+
+    if (laneDef.cameraId) {
+      cameraCount++
+      batch.set(doc(db, 'cameras', laneDef.cameraId), {
+        id: laneDef.cameraId,
+        name: cameraName,
+        laneId: laneDef.id,
+        laneName: laneDef.name,
+        status: 'unknown',
+        processingStatus: 'Esperando al detector',
+        streamUrl: 'device:0',
+        connectionType: 'device',
+        resolution: '1280x720',
+        model: 'YOLOv8n · vehículos (rápido)',
+        modelKey: 'yolov8n',
+        source: 'python',
+        detectedSpaces: spaceStatuses.length,
+        lastConnection: now,
+        diagnostics: { framesProcessed: 0, lastHeartbeat: now, precision: 0.92 },
+      })
+    }
   }
 
+  batch.set(doc(db, 'settings', 'system'), SETTINGS)
+
   await batch.commit()
-  console.log(`Listo: se sembraron ${LANES.length} carriles y sus espacios en Firestore (proyecto: ${firebaseConfig.projectId}).`)
-  console.log('Recuerda volver a restringir las reglas de Firestore ahora que terminaste de sembrar los datos.')
+
+  const totalSpaces = LANES.reduce((acc, lane) => acc + lane.spaces.length, 0)
+  console.log(
+    `Listo: ${LANES.length} carriles, ${totalSpaces} espacios (con región de interés) y ${cameraCount} cámaras sembrados en Firestore (proyecto: ${firebaseConfig.projectId}).`,
+  )
+  console.log('Configuración del sistema creada en settings/system.')
+  console.log('')
+  console.log('Siguientes pasos:')
+  console.log('  1. Ajusta el mapeo de cada cámara en la app: Cámaras -> (cámara) -> Mapeo de espacios.')
+  console.log('  2. Despliega las reglas de seguridad: firebase deploy --only firestore:rules')
   process.exit(0)
 }
 

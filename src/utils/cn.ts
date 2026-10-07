@@ -74,3 +74,34 @@ export function formatDistance(km: number): string {
   if (km < 1) return `${Math.round(km * 1000)} m`
   return `${km.toFixed(1)} km`
 }
+
+/** "hace 5 min", "hace 2 h"… para estados que cambian seguido */
+export function formatRelative(date: string | undefined): string {
+  if (!date) return '—'
+  const time = new Date(date).getTime()
+  if (Number.isNaN(time)) return '—'
+  const diff = Date.now() - time
+  const seconds = Math.round(diff / 1000)
+  if (seconds < 10) return 'justo ahora'
+  if (seconds < 60) return `hace ${seconds} s`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `hace ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `hace ${hours} h`
+  return formatDate(date)
+}
+
+/** Descarga un archivo generado en el navegador (exportación de reportes) */
+export function downloadFile(filename: string, content: string, mime = 'text/csv;charset=utf-8') {
+  // El BOM permite que Excel abra el CSV con tildes correctamente
+  const parts = mime.startsWith('text/csv') ? ['\uFEFF', content] : [content]
+  const blob = new Blob(parts, { type: mime })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

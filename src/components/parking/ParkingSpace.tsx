@@ -6,11 +6,21 @@ import { StatusBadge } from '../ui/StatusBadge'
 interface ParkingSpaceProps {
   label: string
   status: SpaceStatus
+  /** Marca el espacio como actualizado a mano (contingencia) */
+  manual?: boolean
+  selected?: boolean
   onClick?: () => void
   size?: 'sm' | 'md'
 }
 
-export function ParkingSpace({ label, status, onClick, size = 'md' }: ParkingSpaceProps) {
+export function ParkingSpace({
+  label,
+  status,
+  manual,
+  selected,
+  onClick,
+  size = 'md',
+}: ParkingSpaceProps) {
   const config = SPACE_STATUS_CONFIG[status]
   const Component = onClick ? 'button' : 'div'
 
@@ -18,16 +28,20 @@ export function ParkingSpace({ label, status, onClick, size = 'md' }: ParkingSpa
     <Component
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center justify-center rounded-lg border-2 font-medium transition-all duration-200',
+        'relative flex flex-col items-center justify-center rounded-lg border-2 font-medium transition-all duration-200',
         config.bgColor,
         config.borderColor,
         config.color,
         size === 'sm' ? 'h-12 w-12 text-xs' : 'h-16 w-16 text-sm',
-        onClick && 'cursor-pointer hover:scale-105 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        selected && 'ring-2 ring-primary ring-offset-2 ring-offset-surface',
+        onClick &&
+          'cursor-pointer hover:scale-105 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
       )}
-      aria-label={`Espacio ${label}: ${config.label}`}
+      aria-label={`Espacio ${label}: ${config.label}${manual ? ' (actualizado manualmente)' : ''}`}
+      title={`${config.label}${manual ? ' · actualización manual' : ''}`}
     >
       <span>{label}</span>
+      {manual && <span className="absolute top-0.5 right-1 text-[8px] font-bold">M</span>}
     </Component>
   )
 }
@@ -35,9 +49,18 @@ export function ParkingSpace({ label, status, onClick, size = 'md' }: ParkingSpa
 export function ParkingSpaceGrid({
   spaces,
   onSpaceClick,
+  selectedIds,
+  size = 'md',
 }: {
-  spaces: Array<{ id: string; label: string; status: SpaceStatus }>
+  spaces: Array<{
+    id: string
+    label: string
+    status: SpaceStatus
+    source?: 'vision' | 'manual'
+  }>
   onSpaceClick?: (id: string) => void
+  selectedIds?: string[]
+  size?: 'sm' | 'md'
 }) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -46,6 +69,9 @@ export function ParkingSpaceGrid({
           key={space.id}
           label={space.label}
           status={space.status}
+          manual={space.source === 'manual'}
+          selected={selectedIds?.includes(space.id)}
+          size={size}
           onClick={onSpaceClick ? () => onSpaceClick(space.id) : undefined}
         />
       ))}
@@ -60,14 +86,16 @@ export function ParkingSpaceLegend() {
     'unknown',
     'camera_offline',
     'updating',
-    'manual',
   ]
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 items-center">
       {statuses.map((status) => (
         <StatusBadge key={status} status={status} />
       ))}
+      <span className="text-xs text-text-secondary">
+        <span className="font-bold text-ink">M</span> = actualización manual
+      </span>
     </div>
   )
 }
