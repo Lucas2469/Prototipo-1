@@ -18,6 +18,7 @@ import {
 import { REPORT_TYPES, buildReport, reportToCsv, type ReportData } from '../services/analytics.service'
 import type { ReportType } from '../types'
 import { cn, downloadFile, formatDate } from '../utils/cn'
+import { TOOLTIP_PROPS } from '../config/chartTheme'
 
 /** Reportes para la toma de decisiones (perfil, módulo 5.6) */
 export function ReportsPage() {
@@ -127,7 +128,7 @@ export function ReportsPage() {
                     <label key={lane.id} className="flex items-center gap-2 text-sm px-1 py-0.5 cursor-pointer text-ink">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[#00799f]"
+                        className="h-4 w-4 accent-primary"
                         checked={laneIds.includes(lane.id)}
                         onChange={() => toggleLane(lane.id)}
                       />
@@ -206,15 +207,7 @@ export function ReportsPage() {
                             height={50}
                           />
                           <YAxis tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} stroke="var(--color-border)" />
-                          <Tooltip
-                            contentStyle={{
-                              borderRadius: '8px',
-                              border: '1px solid var(--color-border)',
-                              background: 'var(--color-surface)',
-                              color: 'var(--color-ink)',
-                              fontSize: '13px',
-                            }}
-                          />
+                          <Tooltip {...TOOLTIP_PROPS} />
                           <Bar
                             dataKey="value"
                             name={report.chartLabel}
@@ -268,7 +261,7 @@ export function ReportsPage() {
                     </div>
                   )}
 
-                  <p className="text-[11px] text-text-secondary mt-6">
+                  <p className="text-xs text-text-secondary mt-6">
                     Fuente: detección por cámaras del sistema. Estacionamiento tarifado administrado por el {SEM_INFO.name}.
                   </p>
                 </Card>

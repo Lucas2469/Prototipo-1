@@ -1,8 +1,11 @@
-import { Link } from 'react-router-dom'
 import { ArrowRight, Car, MapPin, Zap, Eye, BarChart3 } from 'lucide-react'
 import { APP_NAME, APP_TAGLINE, APP_DESCRIPTION } from '../config/app'
 import { AppLogo } from '../components/layout/AppLogo'
-import { Button } from '../components/ui/Button'
+import { SiteFooter } from '../components/layout/SiteFooter'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { ButtonLink } from '../components/ui/Button'
+import { PALETTE } from '../config/palette'
+import { BrandMark } from '../components/brand/BrandMark'
 
 const features = [
   {
@@ -28,40 +31,33 @@ const features = [
 ]
 
 export function LandingPage() {
+  useDocumentTitle('Inicio')
   return (
-    <div className="min-h-screen bg-dark text-white">
-      {/* Hero */}
+    <div className="min-h-dvh bg-dark text-white">
       <header className="relative overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-danger/5" />
         <div className="absolute inset-0 opacity-5">
           <div
             className="absolute inset-0"
             style={{
-              backgroundImage: `radial-gradient(circle at 25% 25%, #00AEEF 1px, transparent 1px),
-                                radial-gradient(circle at 75% 75%, #00AEEF 1px, transparent 1px)`,
+              backgroundImage: `radial-gradient(circle at 25% 25%, ${PALETTE.brand} 1px, transparent 1px),
+                                radial-gradient(circle at 75% 75%, ${PALETTE.brand} 1px, transparent 1px)`,
               backgroundSize: '40px 40px',
             }}
           />
         </div>
 
-        <nav className="relative flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
+        <nav aria-label="Acceso" className="relative flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
           <AppLogo size="md" inverted />
-          <div className="flex items-center gap-3">
-            <Link to="/login">
-              <Button variant="ghost" className="text-white hover:bg-white/10">
-                Iniciar sesión
-              </Button>
-            </Link>
-            <Link to="/login">
-              <Button>Acceder</Button>
-            </Link>
-          </div>
+          <ButtonLink to="/login" variant="ghost" className="text-white hover:bg-white/10">
+            Iniciar sesión
+          </ButtonLink>
         </nav>
 
-        <div className="relative max-w-6xl mx-auto px-6 py-20 lg:py-32">
+        <div className="relative max-w-6xl mx-auto px-6 py-20 lg:py-28 grid lg:grid-cols-2 gap-12 items-center">
           <div className="max-w-2xl animate-fade-in">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary-bright text-sm font-medium mb-6">
-              <Car className="h-4 w-4" />
+              <Car className="h-4 w-4" aria-hidden="true" />
               Estacionamiento tarifado · Cercado de Cochabamba
             </div>
             <h1 className="text-4xl lg:text-6xl font-bold leading-tight mb-4">
@@ -74,26 +70,31 @@ export function LandingPage() {
               {APP_DESCRIPTION}
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link to="/login">
-                <Button size="lg" className="gap-2">
-                  Comenzar
-                  <ArrowRight className="h-5 w-5" />
-                </Button>
-              </Link>
-              <Link to="/login">
-                <Button size="lg" variant="outline" className="border-white/30 text-white hover:border-primary-bright hover:text-primary-bright">
-                  Ver mapa
-                </Button>
-              </Link>
+              <ButtonLink to="/login" size="lg" className="gap-2">
+                Comenzar
+                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              </ButtonLink>
+              <ButtonLink
+                to="/register"
+                size="lg"
+                variant="outline"
+                className="border-white/30 bg-transparent text-white hover:border-primary-bright hover:text-primary-bright"
+              >
+                Crear cuenta
+              </ButtonLink>
             </div>
+          </div>
+          <div className="hidden lg:block text-primary-bright" aria-hidden="true">
+            <BrandMark animate className="w-full" />
           </div>
         </div>
       </header>
 
+      <main>
       {/* Features */}
-      <section className="py-20 px-6 bg-dark-secondary">
+      <section id="caracteristicas" className="py-20 px-6 bg-dark-secondary scroll-mt-4" aria-labelledby="features-title">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-2xl lg:text-3xl font-bold text-center mb-12">
+          <h2 id="features-title" className="text-2xl lg:text-3xl font-bold text-center mb-12">
             Tecnología al servicio de la movilidad urbana
           </h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -103,7 +104,7 @@ export function LandingPage() {
                 className="p-6 rounded-xl bg-white/5 border border-white/10 hover:border-primary/30 transition-colors duration-300 animate-fade-in"
               >
                 <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary-bright mb-4">
-                  <feature.icon className="h-5 w-5" />
+                  <feature.icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <h3 className="font-semibold mb-2">{feature.title}</h3>
                 <p className="text-sm text-white/70 leading-relaxed">{feature.description}</p>
@@ -114,21 +115,18 @@ export function LandingPage() {
       </section>
 
       {/* CTA */}
-      <section className="py-16 px-6">
+      <section className="py-16 px-6" aria-labelledby="cta-title">
         <div className="max-w-2xl mx-auto text-center">
-          <h2 className="text-2xl font-bold mb-4">¿Listo para encontrar estacionamiento?</h2>
-          <p className="text-white/70 mb-6">
-            Accede al sistema y consulta la disponibilidad en tiempo real.
+          <h2 id="cta-title" className="text-2xl font-bold mb-4">¿Listo para encontrar estacionamiento?</h2>
+          <p className="text-white/70">
+            Inicia sesión desde la parte superior o crea tu cuenta para consultar la disponibilidad en tiempo real.
           </p>
-          <Link to="/login">
-            <Button size="lg">Iniciar sesión</Button>
-          </Link>
         </div>
       </section>
 
-      <footer className="border-t border-white/10 py-6 px-6 text-center text-sm text-white/60">
-        <p>{APP_NAME} · Proyecto de grado · Cercado de Cochabamba</p>
-      </footer>
+      </main>
+
+      <SiteFooter />
     </div>
   )
 }

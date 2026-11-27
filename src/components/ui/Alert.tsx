@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Info, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 import { cn } from '../../utils/cn'
 
 type AlertVariant = 'info' | 'warning' | 'danger' | 'success'
@@ -13,20 +13,20 @@ interface AlertProps {
 
 const variantStyles: Record<AlertVariant, { container: string; icon: string }> = {
   info: {
-    container: 'bg-primary/10 border-primary/20 text-ink',
-    icon: 'text-primary',
+    container: 'bg-info/8 border-info/25 text-ink',
+    icon: 'text-info',
   },
   warning: {
-    container: 'bg-black/5 border-black/10 text-ink',
-    icon: 'text-ink',
+    container: 'bg-warning/8 border-warning/30 text-ink',
+    icon: 'text-warning',
   },
   danger: {
     container: 'bg-danger/10 border-danger/20 text-ink',
     icon: 'text-danger',
   },
   success: {
-    container: 'bg-primary/10 border-primary/20 text-ink',
-    icon: 'text-primary',
+    container: 'bg-success/8 border-success/25 text-ink',
+    icon: 'text-success',
   },
 }
 
@@ -34,7 +34,7 @@ const icons: Record<AlertVariant, typeof Info> = {
   info: Info,
   warning: AlertTriangle,
   danger: AlertCircle,
-  success: Info,
+  success: CheckCircle2,
 }
 
 export function Alert({

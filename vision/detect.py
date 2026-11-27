@@ -1,7 +1,7 @@
 """
 Detección de ocupación por espacio para el sistema de estacionamiento tarifado.
 
-Lee un video (cámara en vivo o archivo), detecta vehículos con YOLOv8 y
+Lee un video (cámara en vivo o archivo), detecta vehículos con YOLO26 y
 escribe el resultado directamente en Firestore, en las mismas colecciones que
 usa el frontend (src/services/lanes.service.ts).
 
@@ -21,9 +21,9 @@ TRES FAMILIAS DE MODELO (--model)
 ---------------------------------
 Todos son modelos YA ENTRENADOS: no hay que entrenar nada desde cero.
 
-  vehicle    (yolov8n, yolov8s, yolo11n) Detecta autos, buses, camiones y motos
+  vehicle    (yolo26n, yolo26s, yolo26m; yolov8n/s como línea base) Detecta autos, buses, camiones y motos
              con cajas rectas. La ocupación sale de la geometría del mapeo.
-  oriented   (yolov8n-obb, yolov8s-obb) Cajas ORIENTADAS entrenadas con DOTAv1:
+  oriented   (yolo26n-obb, yolo26s-obb) Cajas ORIENTADAS entrenadas con DOTAv1:
              además de la posición dan el ángulo del vehículo, así que se puede
              comparar con el ángulo del cajón y avisar si quedó TORCIDO.
   occupancy  (pesos propios entrenados con PKLot/CNRPark) El modelo ya clasifica
@@ -35,9 +35,10 @@ La misma lógica está implementada en TypeScript en src/core/vision.ts y
 src/core/models.ts, y cubierta por pruebas unitarias (npm test).
 
 USO:
-    python detect.py --source 0 --lane-id lane-001 --display
+    python detect.py --source "rtsp://192.168.1.64/Streaming/Channels/101" --lane-id lane-001 --camera-id cam-001 --display
     python detect.py --source parking_test.mp4 --lane-id lane-001 --camera-id cam-001
-    python detect.py --source 0 --lane-id lane-001 --model yolov8n-obb   # ángulo
+    python detect.py --source parking_test.mp4 --lane-id lane-001 --model yolo26n-obb   # ángulo
+    (la contraseña de la cámara NO va en --source: se lee de esta PC con --camera-id)
     python detect.py --list-models
 
 Antes de correrlo: instala dependencias (requirements.txt) y coloca tu
@@ -57,28 +58,45 @@ from firebase_admin import credentials, firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from ultralytics import YOLO
 
-# IDs de clase COCO que consideramos "vehículo".
-# 2 = car, 3 = motorcycle, 5 = bus, 7 = truck
-VEHICLE_CLASS_IDS = [2, 3, 5, 7]
+from stability import (
+    ChangeGate,
+    FrameQuality,
+    LatestFrameReader,
+    OccupancySmoother,
+    RateLimiter,
+    filter_detections,
+    is_implausible_count,
+)
 
-# IDs de DOTAv1 en los modelos de caja orientada: 9 = large vehicle,
-# 10 = small vehicle. El resto de clases (aviones, barcos…) no nos sirve.
-DOTA_VEHICLE_CLASS_IDS = [9, 10]
+from parking_tracker import DwellSetting, ParkingTracker, report_items, touches_edge
+import secret_store
+from space_views import lane_counts, view_for
 
-# Nombres de clase de los modelos entrenados sobre estacionamientos
-OCCUPIED_CLASS_NAMES = {"space-occupied", "occupied", "space_occupied", "busy"}
-EMPTY_CLASS_NAMES = {"space-empty", "empty", "space_empty", "free"}
 
-# Catálogo de modelos, espejo de src/core/models.ts.
-# "auto" = Ultralytics lo descarga solo la primera vez que se usa.
-MODEL_REGISTRY = {
-    "yolov8n": {"weights": "yolov8n.pt", "kind": "vehicle", "auto": True},
-    "yolov8s": {"weights": "yolov8s.pt", "kind": "vehicle", "auto": True},
-    "yolo11n": {"weights": "yolo11n.pt", "kind": "vehicle", "auto": True},
-    "yolov8n-obb": {"weights": "yolov8n-obb.pt", "kind": "oriented", "auto": True},
-    "yolov8s-obb": {"weights": "yolov8s-obb.pt", "kind": "oriented", "auto": True},
-    "pklot": {"weights": "pklot.pt", "kind": "occupancy", "auto": False},
-}
+def open_source(args):
+    """Fuente a abrir: si la cámara tiene usuario/clave guardados en ESTA PC (secret_store, los guarda
+    el asistente al probar la conexión), se agregan solo en memoria. args.source nunca lleva la clave."""
+    source = str(args.source or "").strip()
+    if not source:
+        raise SystemExit("Falta --source: la URL rtsp/http de la cámara IP o la ruta de un video de prueba.")
+    if source.isdigit():
+        raise SystemExit("La webcam del equipo no se admite como cámara: use la URL rtsp/http de una cámara IP o un video de prueba.")
+    camera_id = getattr(args, "camera_id", None)
+    if camera_id and "@" not in source:
+        return secret_store.inject(source, secret_store.load(camera_id))
+    return source
+
+from vision_core import (  # noqa: E402  (catálogo, modelos y conversión de salida: núcleo compartido)
+    DOTA_VEHICLE_CLASS_IDS,
+    EMPTY_CLASS_NAMES,
+    MODEL_REGISTRY,
+    OCCUPIED_CLASS_NAMES,
+    VEHICLE_CLASS_IDS,
+    classes_for,
+    infer_model_kind,
+    normalize_detections,
+    resolve_model,
+)
 
 # Etiquetas de los reportes informativos de mal estacionamiento
 MISPLACED_LABELS = {
@@ -88,8 +106,8 @@ MISPLACED_LABELS = {
     "misaligned": "Vehículo torcido dentro del espacio",
 }
 
-# No repetir el mismo reporte mientras el vehículo siga ahí (segundos)
-MISPLACED_COOLDOWN_S = 180
+# Mal estacionado: solo tras N minutos quieto (ajuste misplacedDwellMinutes de la app).
+# La lógica vive en parking_tracker.py (equivalente a src/core/parkingTracker.ts).
 
 HERE = Path(__file__).resolve().parent
 
@@ -216,42 +234,6 @@ def detect_misplaced(rois, detections, angle_tolerance=25.0):
 # Modelos
 # --------------------------------------------------------------------------- #
 
-def resolve_model(argument):
-    """Acepta una clave del catálogo ("yolov8n-obb") o la ruta a unos pesos."""
-    entry = MODEL_REGISTRY.get(argument)
-    if entry:
-        if not entry["auto"] and not Path(entry["weights"]).exists():
-            print(
-                f"El modelo '{argument}' no se descarga solo. Baja los pesos y pásalos así:\n"
-                f"    python detect.py --model ruta/al/archivo.pt ...\n"
-                "El procedimiento está en docs/MANUAL-TECNICO.md.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        return entry["weights"], entry["kind"]
-    # Ruta directa a unos pesos: el tipo se deduce al cargarlos.
-    return argument, None
-
-
-def infer_model_kind(model):
-    """Deduce qué clase de modelo se cargó mirando su tarea y sus clases."""
-    if getattr(model, "task", "") == "obb":
-        return "oriented"
-    names = {str(name).lower() for name in getattr(model, "names", {}).values()}
-    if names & OCCUPIED_CLASS_NAMES or names & EMPTY_CLASS_NAMES:
-        return "occupancy"
-    return "vehicle"
-
-
-def classes_for(kind):
-    """Qué clases pedirle al modelo en cada familia."""
-    if kind == "oriented":
-        return DOTA_VEHICLE_CLASS_IDS
-    if kind == "occupancy":
-        return None  # todas: el modelo solo tiene clases de estacionamiento
-    return VEHICLE_CLASS_IDS
-
-
 def print_models():
     print("Modelos disponibles (--model):\n")
     for key, entry in MODEL_REGISTRY.items():
@@ -265,11 +247,11 @@ def print_models():
 # --------------------------------------------------------------------------- #
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Detección de ocupación por espacio con YOLOv8")
+    parser = argparse.ArgumentParser(description="Detección de ocupación por espacio con YOLO26")
     parser.add_argument(
         "--source",
-        default="0",
-        help='Fuente de video: "0" para la webcam, o la ruta a un archivo de video.',
+        default=None,
+        help="Fuente de video: URL rtsp:// o http:// de una cámara IP / DVR / NVR, o la ruta a un video de prueba.",
     )
     parser.add_argument(
         "--lane-id",
@@ -289,10 +271,10 @@ def parse_args():
     )
     parser.add_argument(
         "--model",
-        default="yolov8n",
+        default="yolo26n",
         help=(
-            "Modelo a usar: una clave del catálogo (yolov8n, yolov8s, yolo11n, "
-            "yolov8n-obb, yolov8s-obb, pklot) o la ruta a unos pesos .pt. "
+            "Modelo a usar: una clave del catálogo (yolo26n, yolo26s, yolo26m, yolo26n-obb, "
+            "yolo26s-obb, pklot; yolov8n/yolov8s solo como línea base) o la ruta a unos pesos .pt. "
             "Usa --list-models para verlos."
         ),
     )
@@ -313,8 +295,32 @@ def parse_args():
     parser.add_argument(
         "--conf",
         type=float,
-        default=0.45,
-        help="Confianza mínima de detección (0–1). Debe coincidir con la configuración de la app.",
+        default=None,
+        help="Confianza mínima de detección (0–1). Por defecto 0.30 con --engine polygons (el seguimiento y la espera "
+             "filtran los falsos positivos) y 0.45 con --engine legacy. Se calibra con evaluate.py.",
+    )
+    parser.add_argument(
+        "--engine",
+        choices=["polygons", "legacy"],
+        default="polygons",
+        help="polygons = seguimiento + polígonos + 3 estados (libre/ocupado/indeterminado). "
+             "legacy = motor anterior (rectángulos y votación). Los modelos de ocupación directa usan legacy.",
+    )
+    parser.add_argument("--aerial", action="store_true",
+                        help="Vista cenital (dron/techo): acepta las etiquetas que YOLO da a los autos vistos desde arriba (cell phone, tv…).")
+    parser.add_argument("--tiles", type=int, default=1, help="1 = imagen completa; 2–3 = mosaicos para vehículos pequeños (más lento).")
+    parser.add_argument(
+        "--tracker", choices=["iou", "bytetrack", "botsort"], default="iou",
+        help="Seguimiento: iou (propio, ligero) o bytetrack/botsort de Ultralytics (solo con --tiles 1).",
+    )
+    parser.add_argument(
+        "--unknown-after", type=float, default=60.0,
+        help="Segundos en 'indeterminado' antes de marcar el espacio como desconocido en la app (por defecto 60).",
+    )
+    parser.add_argument(
+        "--dwell-minutes", type=float, default=None,
+        help="Minutos quieto antes de reportar un mal estacionado. Por omisión se lee el ajuste "
+             "de la app (Configuración → misplacedDwellMinutes, 3 min).",
     )
     parser.add_argument(
         "--overlap",
@@ -327,6 +333,44 @@ def parse_args():
         default=str(HERE / "serviceAccountKey.json"),
         help="Ruta al JSON de la cuenta de servicio de Firebase.",
     )
+    parser.add_argument(
+        "--max-fps",
+        type=float,
+        default=4.0,
+        help="Máximo de fotogramas por segundo que pasan por el modelo (por defecto 4). Menos = menos CPU.",
+    )
+    parser.add_argument(
+        "--imgsz",
+        type=int,
+        default=640,
+        help="Tamaño de imagen del modelo. 480 es más rápido en equipos modestos; 640 es el estándar.",
+    )
+    parser.add_argument(
+        "--confirm-occupied",
+        type=int,
+        default=2,
+        help="Ciclos seguidos que deben ver un auto para marcar el cajón OCUPADO (por defecto 2).",
+    )
+    parser.add_argument(
+        "--confirm-free",
+        type=int,
+        default=4,
+        help="Ciclos seguidos sin auto para marcar el cajón DISPONIBLE (por defecto 4).",
+    )
+    parser.add_argument(
+        "--heartbeat",
+        type=float,
+        default=60.0,
+        help="Segundos máximos sin escribir estados aunque no haya cambios (por defecto 60).",
+    )
+    parser.add_argument(
+        "--heartbeat-camera",
+        type=float,
+        default=15.0,
+        help="Segundos entre latidos de la cámara (por defecto 15).",
+    )
+    parser.add_argument("--no-smoothing", action="store_true", help="Desactiva la histéresis (solo para depurar).")
+    parser.add_argument("--no-quality-check", action="store_true", help="Desactiva la revisión de calidad de imagen.")
     parser.add_argument("--display", action="store_true", help="Muestra el video con las detecciones.")
     parser.add_argument("--window-width", type=int, default=960, help="Ancho de la ventana de video.")
     return parser.parse_args()
@@ -361,67 +405,20 @@ def get_lane_status(db, lane_id):
     return (doc.to_dict() or {}).get("status", "active") if doc.exists else "active"
 
 
-def _normalized_box(x1, y1, x2, y2, frame_width, frame_height):
-    return {
-        "x": x1 / frame_width,
-        "y": y1 / frame_height,
-        "w": (x2 - x1) / frame_width,
-        "h": (y2 - y1) / frame_height,
-    }
-
-
-def normalize_detections(result, frame_width, frame_height, kind, names=None):
-    """Convierte la salida del modelo (píxeles) a coordenadas 0–1.
-
-    Según la familia del modelo se agregan dos datos extra:
-      - `angle`: orientación del vehículo, con modelos de caja orientada;
-      - `state`: "occupied"/"empty", con modelos entrenados sobre PKLot.
-    """
-    detections = []
-
-    if kind == "oriented" and getattr(result, "obb", None) is not None:
-        obb = result.obb
-        for index in range(len(obb)):
-            x1, y1, x2, y2 = (float(v) for v in obb.xyxy[index].tolist())
-            # xywhr: centro, tamaño y rotación en radianes
-            rotation = float(obb.xywhr[index][4])
-            detections.append(
-                {
-                    "confidence": float(obb.conf[index]),
-                    "box": _normalized_box(x1, y1, x2, y2, frame_width, frame_height),
-                    "angle": math.degrees(rotation) % 180,
-                }
-            )
-        return detections
-
-    for box in result.boxes:
-        x1, y1, x2, y2 = (float(v) for v in box.xyxy[0].tolist())
-        detection = {
-            "confidence": float(box.conf[0]),
-            "box": _normalized_box(x1, y1, x2, y2, frame_width, frame_height),
-        }
-        if kind == "occupancy" and names:
-            class_name = str(names.get(int(box.cls[0]), "")).lower()
-            if class_name in OCCUPIED_CLASS_NAMES:
-                detection["state"] = "occupied"
-            elif class_name in EMPTY_CLASS_NAMES:
-                detection["state"] = "empty"
-        detections.append(detection)
-
-    return detections
-
-
-def write_per_space(db, lane_id, spaces_with_roi, occupancy, lane_status, now):
-    """Escribe el estado espacio por espacio. En contingencia solo guarda lo detectado."""
+def write_per_space(db, lane_id, spaces_with_roi, occupancy, lane_status, now, all_spaces=None):
+    """Escribe el estado espacio por espacio. En contingencia solo guarda lo detectado.
+    Los contadores del carril se recalculan con TODOS sus cajones (otras cámaras incluidas)."""
     manual_mode = lane_status in ("contingency", "inactive", "maintenance")
     batch = db.batch()
     occupied_count = 0
 
+    written = {}
     for space_id, _roi in spaces_with_roi:
         occupied, confidence = occupancy[space_id]
         status = "occupied" if occupied else "available"
         if occupied:
             occupied_count += 1
+        written[space_id] = status
 
         payload = {"detectedStatus": status, "confidence": confidence}
         if not manual_mode:
@@ -437,37 +434,20 @@ def write_per_space(db, lane_id, spaces_with_roi, occupancy, lane_status, now):
             )
         batch.update(db.collection("spaces").document(space_id), payload)
 
-    total = len(spaces_with_roi)
     if not manual_mode:
+        counts = lane_counts(all_spaces if all_spaces is not None else [(sid, {}) for sid, _ in spaces_with_roi], written)
         batch.update(
             db.collection("lanes").document(lane_id),
             {
-                "occupiedSpaces": occupied_count,
-                "availableSpaces": total - occupied_count,
+                "occupiedSpaces": counts["occupied"],
+                "availableSpaces": counts["available"],
+                "unknownSpaces": counts["unknown"],
+                "totalSpaces": counts["total"],
                 "updatedAt": now,
             },
         )
     batch.commit()
     return occupied_count, manual_mode
-
-
-def write_count_fallback(db, lane_id, spaces, vehicles_detected, now):
-    """Método anterior: marca los primeros N espacios como ocupados."""
-    total = len(spaces)
-    occupied = min(vehicles_detected, total)
-    batch = db.batch()
-    for index, (space_id, _data) in enumerate(spaces):
-        status = "occupied" if index < occupied else "available"
-        batch.update(
-            db.collection("spaces").document(space_id),
-            {"status": status, "detectedStatus": status, "source": "vision", "lastUpdated": now},
-        )
-    batch.update(
-        db.collection("lanes").document(lane_id),
-        {"occupiedSpaces": occupied, "availableSpaces": total - occupied, "updatedAt": now},
-    )
-    batch.commit()
-    return occupied
 
 
 def record_history(db, lane_id, occupied, total, now_dt):
@@ -485,13 +465,16 @@ def record_history(db, lane_id, occupied, total, now_dt):
     )
 
 
-def report_misplaced(db, lane_id, lane_name, camera_id, findings, space_labels, reported, now):
+def report_misplaced(db, lane_id, lane_name, camera_id, items, space_labels, now):
+    """Crea un reporte (y un aviso a los administradores) por cada vehículo que
+    parking_tracker confirmó: quieto N minutos y mal puesto. `items` sale de
+    parking_tracker.report_items (incluye captura recortada y minutos quieto).
+    No repite: el seguimiento ya entrega cada vehículo una sola vez."""
     created = 0
-    for space_id, kind, confidence, angle_delta in findings:
-        key = f"{lane_id}:{space_id}:{kind}"
-        if time.time() - reported.get(key, 0) < MISPLACED_COOLDOWN_S:
-            continue
-        reported[key] = time.time()
+    for item in items:
+        space_id, kind = item["space_id"], item["type"]
+        confidence, angle_delta = item["confidence"], item.get("angle_delta")
+        minutes = item.get("stationary_minutes")
 
         report = {
             "laneId": lane_id,
@@ -506,9 +489,15 @@ def report_misplaced(db, lane_id, lane_name, camera_id, findings, space_labels, 
         }
         if angle_delta is not None:
             report["angleDeltaDeg"] = round(float(angle_delta), 1)
+        if minutes is not None:
+            report["stationaryMinutes"] = float(minutes)
+        if item.get("image_url"):
+            report["imageUrl"] = item["image_url"]
         db.collection("misplacedReports").add(report)
 
         detail = f" Desviado {round(float(angle_delta))}°." if angle_delta is not None else ""
+        if minutes is not None:
+            detail += f" Lleva {minutes:g} min sin moverse."
         db.collection("notifications").add(
             {
                 "type": "misplaced_vehicle",
@@ -525,7 +514,10 @@ def report_misplaced(db, lane_id, lane_name, camera_id, findings, space_labels, 
     return created
 
 
-def send_heartbeat(db, camera_id, fps, inference_ms, frames, monitored, now, model_name=None):
+def send_heartbeat(db, camera_id, fps, inference_ms, frames, monitored, now, model_name=None,
+                   discarded=0, reconnects=0):
+    """Latido de la cámara. Solo se informan medidas reales: no se inventa una
+    "precisión" (esa se obtiene con evaluate.py contra una verdad etiquetada)."""
     if not camera_id:
         return
     payload_model = {"model": model_name} if model_name else {}
@@ -540,8 +532,9 @@ def send_heartbeat(db, camera_id, fps, inference_ms, frames, monitored, now, mod
                 "fps": round(fps, 1),
                 "inferenceMs": int(inference_ms),
                 "framesProcessed": frames,
+                "framesDiscarded": int(discarded),
+                "reconnects": int(reconnects),
                 "lastHeartbeat": now,
-                "precision": 0.92,
             },
         },
         merge=True,
@@ -579,13 +572,87 @@ def draw_overlay(frame, spaces_with_roi, occupancy, space_labels):
     return frame
 
 
-def open_source(source):
-    capture_source = int(source) if source.isdigit() else source
-    cap = cv2.VideoCapture(capture_source)
-    if not cap.isOpened():
-        print(f"No se pudo abrir la fuente de video: {source}", file=sys.stderr)
-        sys.exit(1)
-    return cap
+class SpaceCache:
+    """Evita leer Firestore en cada ciclo. Los cajones y el estado del carril
+    cambian rara vez; leerlos cada 3 s gastaría la cuota diaria del plan gratis
+    (50 000 lecturas) solo con este detector."""
+
+    def __init__(self, db, lane_id, spaces_ttl=30.0, status_ttl=10.0):
+        self.db = db
+        self.lane_id = lane_id
+        self.spaces_ttl = spaces_ttl
+        self.status_ttl = status_ttl
+        self._spaces = None
+        self._spaces_at = 0.0
+        self._status = None
+        self._status_at = 0.0
+
+    def spaces(self):
+        if self._spaces is None or time.time() - self._spaces_at > self.spaces_ttl:
+            self._spaces = get_ordered_spaces(self.db, self.lane_id)
+            self._spaces_at = time.time()
+        return self._spaces
+
+    def status(self):
+        if self._status is None or time.time() - self._status_at > self.status_ttl:
+            self._status = get_lane_status(self.db, self.lane_id)
+            self._status_at = time.time()
+        return self._status
+
+
+class CycleAccumulator:
+    """Junta las lecturas de todos los fotogramas de un ciclo y las resume por
+    votación: un cajón está ocupado si lo estuvo en la mitad o más de los
+    fotogramas buenos. Un solo fotograma malo ya no cambia el resultado."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.votes = {}
+        self.confidences = {}
+        self.frames = 0
+        self.last_detections = []
+
+    def add(self, readings, detections):
+        self.frames += 1
+        self.last_detections = detections
+        for space_id, (occupied, confidence) in readings.items():
+            self.votes.setdefault(space_id, []).append(1 if occupied else 0)
+            self.confidences.setdefault(space_id, []).append(confidence)
+
+    def summary(self):
+        result = {}
+        for space_id, votes in self.votes.items():
+            share = sum(votes) / len(votes)
+            occupied = share >= 0.5
+            agreeing = [c for v, c in zip(votes, self.confidences[space_id]) if bool(v) == occupied]
+            confidence = sum(agreeing) / len(agreeing) if agreeing else 0.5
+            # Si los fotogramas no se ponen de acuerdo, la confianza baja.
+            agreement = max(share, 1 - share)
+            result[space_id] = (occupied, round(min(0.99, confidence * (0.5 + agreement / 2)), 2))
+        return result
+
+
+def set_camera_state(db, camera_id, status, message, now):
+    """Informa a la app el estado real de la cámara (sin inventar datos)."""
+    if not camera_id:
+        return
+    try:
+        db.collection("cameras").document(camera_id).set(
+            {"status": status, "processingStatus": message, "lastConnection": now}, merge=True
+        )
+    except Exception as error:  # noqa: BLE001 - informar nunca debe tumbar el detector
+        print(f"No se pudo actualizar el estado de la cámara: {error}", file=sys.stderr)
+
+
+def _wants_legacy_fallback(args):
+    """Los modelos de ocupación directa (PKLot) no pasan por el motor de polígonos."""
+    try:
+        weights, kind = resolve_model(args.model)
+    except SystemExit:
+        return False
+    return kind == "occupancy" or "pklot" in str(weights).lower()
 
 
 def main():
@@ -594,19 +661,49 @@ def main():
         print_models()
         return
 
+    if args.conf is None:
+        args.conf = 0.30 if args.engine == "polygons" else 0.45
+
+    if args.engine == "polygons":
+        import detect_live  # noqa: PLC0415  (tubería compartida; se importa aquí para no cargarla en las pruebas)
+
+        code = detect_live.run_polygons(args, sys.modules[__name__])
+        if code != 2 or not _wants_legacy_fallback(args):
+            if code:
+                sys.exit(code)
+            return
+        args.engine = "legacy"
+
     weights, declared_kind = resolve_model(args.model)
     model = YOLO(weights)
     model_kind = declared_kind or infer_model_kind(model)
     class_filter = classes_for(model_kind)
     class_names = getattr(model, "names", {}) or {}
 
+    # GPU si existe: la inferencia baja de cientos a decenas de milisegundos.
+    use_half = False
+    try:
+        import torch  # noqa: PLC0415
+
+        use_half = bool(torch.cuda.is_available())
+    except Exception:  # noqa: BLE001 - torch es opcional para este chequeo
+        pass
+
     db = init_firestore(args.credentials)
-    cap = open_source(args.source)
+    cache = SpaceCache(db, args.lane_id)
+
+    is_file = Path(str(args.source)).is_file()
+    reader = LatestFrameReader(open_source(args), is_file=is_file).start()
+    limiter = RateLimiter(args.max_fps)
+    quality = None if args.no_quality_check else FrameQuality()
+    smoother = OccupancySmoother(args.confirm_occupied, args.confirm_free)
+    gate = ChangeGate(max_silence_s=args.heartbeat)
+    accumulator = CycleAccumulator()
 
     lane_doc = db.collection("lanes").document(args.lane_id).get()
     lane_name = (lane_doc.to_dict() or {}).get("name", "") if lane_doc.exists else ""
 
-    print(f"Modelo cargado: {weights} ({model_kind})")
+    print(f"Modelo cargado: {weights} ({model_kind}){' · GPU' if use_half else ' · CPU'}")
     if model_kind == "oriented":
         print(
             f"Caja orientada: se reportará un vehículo como torcido si se desvía "
@@ -614,144 +711,223 @@ def main():
         )
     elif model_kind == "occupancy":
         print("El modelo clasifica el cajón directamente (space-empty / space-occupied).")
-    print(f"Carril: {args.lane_id} ({lane_name or 'sin nombre'}) — intervalo {args.interval}s")
+    print(
+        f"Carril: {args.lane_id} ({lane_name or 'sin nombre'}) — ciclo {args.interval}s · "
+        f"máx. {args.max_fps} fotogramas/s · confirmación {args.confirm_occupied}/{args.confirm_free} ciclos"
+    )
     print("Presiona 'q' en la ventana de video (si usas --display) o Ctrl+C para salir.\n")
 
-    reported_misplaced = {}
-    last_update = 0.0
+    # Esperar el primer fotograma (la conexión de red puede tardar unos segundos)
+    waited = 0.0
+    while not reader.read()[0] and waited < 15 and not reader.ended:
+        time.sleep(0.2)
+        waited += 0.2
+    if not reader.read()[0]:
+        print(
+            f"No se pudo leer video de la fuente: {secret_store.redact(args.source)}\n"
+            "Revisa que la cámara esté encendida y en la misma red, o prueba con un video "
+            "de ejemplo: --source parking_test.mp4",
+            file=sys.stderr,
+        )
+        reader.stop()
+        sys.exit(1)
+
+    parking = ParkingTracker()
+    dwell = DwellSetting(args.dwell_minutes)
+    last_cycle = time.time()
+    last_seq = -1
     frames_processed = 0
     started = time.perf_counter()
     window_name = "Deteccion de ocupacion - presiona q para salir"
     window_ready = False
     warned_no_rois = False
+    inference_ms = 0.0
+    rejected_quality = 0
+    anomalies = 0
+    last_quality_reason = ""
+    last_annotated = None
+    last_heartbeat = 0.0
+    write_errors = 0
+    stable = {}
+    spaces_with_roi = []
+    space_labels = {}
 
     try:
         while True:
-            ok, frame = cap.read()
-            if not ok:
-                print("Fin del video o no se pudo leer el frame.")
+            if reader.ended:
+                print("Fin del video.")
                 break
 
-            frames_processed += 1
-            frame_height, frame_width = frame.shape[:2]
-
-            t0 = time.perf_counter()
-            results = (
-                model(frame, classes=class_filter, conf=args.conf, verbose=False)
-                if class_filter is not None
-                else model(frame, conf=args.conf, verbose=False)
-            )
-            inference_ms = (time.perf_counter() - t0) * 1000
-            detections = normalize_detections(
-                results[0], frame_width, frame_height, model_kind, class_names
-            )
-
-            now_time = time.time()
-            occupancy = {}
-            spaces_with_roi = []
-            space_labels = {}
-
-            if now_time - last_update >= args.interval:
-                now_dt = datetime.now(timezone.utc)
-                now = now_dt.isoformat()
-
-                spaces = get_ordered_spaces(db, args.lane_id)
-                if not spaces:
-                    print(f"El carril '{args.lane_id}' no tiene espacios registrados en Firestore.")
-                    last_update = now_time
+            ok, frame, seq = reader.read()
+            if not ok or seq == last_seq or not limiter.ready():
+                if args.display and cv2.waitKey(10) & 0xFF == ord("q"):
+                    break
+                time.sleep(0.005)
+                # El ciclo de escritura se evalúa aunque no haya fotograma nuevo
+                if time.time() - last_cycle < args.interval:
                     continue
+            else:
+                last_seq = seq
+                frame_height, frame_width = frame.shape[:2]
 
-                space_labels = {sid: data.get("label", "") for sid, data in spaces}
-                spaces_with_roi = [
-                    (sid, data["roi"]) for sid, data in spaces if isinstance(data.get("roi"), dict)
-                ]
-
-                if spaces_with_roi:
-                    lane_status = get_lane_status(db, args.lane_id)
-                    occupancy = (
-                        compute_occupancy_from_classes(spaces_with_roi, detections, args.conf)
-                        if model_kind == "occupancy"
-                        else compute_occupancy(spaces_with_roi, detections, args.overlap)
-                    )
-                    occupied, manual_mode = write_per_space(
-                        db, args.lane_id, spaces_with_roi, occupancy, lane_status, now
-                    )
-                    record_history(db, args.lane_id, occupied, len(spaces_with_roi), now_dt)
-
-                    findings = detect_misplaced(
-                        spaces_with_roi, detections, args.angle_tolerance
-                    )
-                    created = report_misplaced(
-                        db, args.lane_id, lane_name, args.camera_id, findings,
-                        space_labels, reported_misplaced, now,
-                    )
-
-                    suffix = " [contingencia: solo se guarda lo detectado]" if manual_mode else ""
-                    extra = f" · {created} reporte(s) de mal estacionamiento" if created else ""
-                    print(
-                        f"[{time.strftime('%H:%M:%S')}] {len(detections)} vehículo(s) -> "
-                        f"{occupied} ocupados / {len(spaces_with_roi) - occupied} disponibles "
-                        f"(de {len(spaces_with_roi)} espacios mapeados){suffix}{extra}"
-                    )
+                # 1) Calidad de imagen: si no se puede interpretar, no se interpreta
+                if quality is not None:
+                    good, reason = quality.check(frame)
+                    if not good:
+                        rejected_quality += 1
+                        if reason != last_quality_reason:
+                            print(f"[{time.strftime('%H:%M:%S')}] Imagen descartada: {reason}. Se conserva el último estado.")
+                            set_camera_state(
+                                db, args.camera_id, "degraded", f"Imagen no válida: {reason}",
+                                datetime.now(timezone.utc).isoformat(),
+                            )
+                            last_quality_reason = reason
+                        good_frame = False
+                    else:
+                        if last_quality_reason:
+                            print(f"[{time.strftime('%H:%M:%S')}] La imagen volvió a la normalidad.")
+                            last_quality_reason = ""
+                        good_frame = True
                 else:
-                    if not warned_no_rois:
-                        print(
-                            "Este carril todavía no tiene regiones mapeadas. Usando conteo simple.\n"
-                            "Para precisión por espacio: en la app, Cámaras -> Mapeo de espacios.",
+                    good_frame = True
+
+                if good_frame:
+                    frames_processed += 1
+                    t0 = time.perf_counter()
+                    infer_kwargs = {"conf": args.conf, "imgsz": args.imgsz, "verbose": False}
+                    if use_half:
+                        infer_kwargs["half"] = True
+                    if class_filter is not None:
+                        infer_kwargs["classes"] = class_filter
+                    results = model(frame, **infer_kwargs)
+                    inference_ms = (time.perf_counter() - t0) * 1000
+
+                    raw = normalize_detections(results[0], frame_width, frame_height, model_kind, class_names)
+                    detections, _dropped = filter_detections(raw)
+
+                    spaces = cache.spaces()
+                    space_labels = {sid: data.get("label", "") for sid, data in spaces}
+                    # Solo los cajones que ESTA cámara ve (vista principal o adicional): ver space_views.py
+                    spaces_with_roi = [
+                        (sid, view_for(d, args.camera_id)["roi"])
+                        for sid, d in spaces
+                        if view_for(d, args.camera_id) and isinstance(view_for(d, args.camera_id).get("roi"), dict)
+                    ]
+
+                    if is_implausible_count(len(detections), len(spaces_with_roi) or len(spaces)):
+                        anomalies += 1
+                        print(f"[{time.strftime('%H:%M:%S')}] {len(detections)} vehículos es inverosímil para este carril: fotograma descartado.")
+                    elif spaces_with_roi:
+                        readings = (
+                            compute_occupancy_from_classes(spaces_with_roi, detections, args.conf)
+                            if model_kind == "occupancy"
+                            else compute_occupancy(spaces_with_roi, detections, args.overlap)
                         )
-                        warned_no_rois = True
-                    # Con un modelo de ocupación, "cuántos vehículos hay" es
-                    # cuántos cajones marcó como ocupados.
-                    counted = (
-                        len([d for d in detections if d.get("state") == "occupied"])
-                        if model_kind == "occupancy"
-                        else len(detections)
-                    )
-                    occupied = write_count_fallback(db, args.lane_id, spaces, counted, now)
-                    record_history(db, args.lane_id, occupied, len(spaces), now_dt)
-                    print(
-                        f"[{time.strftime('%H:%M:%S')}] {len(detections)} vehículo(s) -> "
-                        f"{occupied} ocupados / {len(spaces) - occupied} disponibles (conteo simple)"
-                    )
+                        accumulator.add(readings, detections)
+                        if model_kind != "occupancy":
+                            parking.update(time.time(), [
+                                {**d, "edge": touches_edge(d["box"]), "payload": frame} for d in detections
+                            ])
+                    else:
+                        accumulator.add({}, detections)
 
-                elapsed = max(1e-6, time.perf_counter() - started)
-                send_heartbeat(
-                    db, args.camera_id, frames_processed / elapsed, inference_ms,
-                    frames_processed, len(spaces_with_roi) or len(spaces), now,
-                    model_name=weights,
-                )
-                last_update = now_time
+                    if args.display:
+                        last_annotated = results[0].plot()
+                        if spaces_with_roi and all(sid in stable for sid, _ in spaces_with_roi):
+                            last_annotated = draw_overlay(last_annotated, spaces_with_roi, stable, space_labels)
 
-            if args.display:
-                annotated = results[0].plot()
-                if spaces_with_roi and occupancy:
-                    annotated = draw_overlay(annotated, spaces_with_roi, occupancy, space_labels)
-
+            if args.display and last_annotated is not None:
                 if not window_ready:
-                    scale = args.window_width / frame_width
+                    h, w = last_annotated.shape[:2]
                     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
-                    cv2.resizeWindow(window_name, args.window_width, int(frame_height * scale))
+                    cv2.resizeWindow(window_name, args.window_width, int(h * args.window_width / w))
                     window_ready = True
-
-                cv2.imshow(window_name, annotated)
+                cv2.imshow(window_name, last_annotated)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
+
+            # 2) Cierre del ciclo: resumir, estabilizar y (si cambió algo) escribir
+            if time.time() - last_cycle < args.interval:
+                continue
+            last_cycle = time.time()
+
+            if accumulator.frames == 0:
+                continue
+
+            now_dt = datetime.now(timezone.utc)
+            now = now_dt.isoformat()
+            detections = accumulator.last_detections
+
+            try:
+                spaces = cache.spaces()
+                if not spaces:
+                    print(f"El carril '{args.lane_id}' no tiene espacios registrados en Firestore.")
+                    accumulator.reset()
+                    continue
+
+                if spaces_with_roi:
+                    summary = accumulator.summary()
+                    stable = summary if args.no_smoothing else smoother.update(summary)
+
+                    if gate.should_write(stable):
+                        occupied, manual_mode = write_per_space(
+                            db, args.lane_id, spaces_with_roi, stable, cache.status(), now, all_spaces=spaces
+                        )
+                        record_history(db, args.lane_id, occupied, len(spaces_with_roi), now_dt)
+                        suffix = " [contingencia: solo se guarda lo detectado]" if manual_mode else ""
+                        print(
+                            f"[{time.strftime('%H:%M:%S')}] {len(detections)} vehículo(s) -> "
+                            f"{occupied} ocupados / {len(spaces_with_roi) - occupied} disponibles "
+                            f"(de {len(spaces_with_roi)} mapeados){suffix}"
+                        )
+
+                    # Mal estacionado: solo autos quietos N minutos (no el fotograma suelto)
+                    if model_kind != "occupancy":
+                        dwell.refresh(db, time.time())
+                        found = parking.collect_misplaced(
+                            spaces_with_roi, dwell.seconds,
+                            lambda rois, dets: detect_misplaced(rois, dets, args.angle_tolerance),
+                        )
+                        created = report_misplaced(
+                            db, args.lane_id, lane_name, args.camera_id, report_items(found), space_labels, now,
+                        )
+                        if created:
+                            print(f"  {created} reporte(s) de mal estacionamiento (quietos ≥ {dwell.minutes:g} min)")
+                else:
+                    # Sin cajones mapeados no se inventa la ocupación: antes se marcaban ocupados
+                    # los primeros N cajones según cuántos autos se veían (datos falsos).
+                    if not warned_no_rois:
+                        print(
+                            "Este carril todavía no tiene cajones mapeados: no se escribirá ningún estado.\n"
+                            "Mapéelos en la app: Cámaras -> Mapeo de espacios (o 'Mapear automáticamente').",
+                        )
+                        warned_no_rois = True
+
+                if time.time() - last_heartbeat >= args.heartbeat_camera:
+                    elapsed = max(1e-6, time.perf_counter() - started)
+                    send_heartbeat(
+                        db, args.camera_id, frames_processed / elapsed, inference_ms,
+                        frames_processed, len(spaces_with_roi) or len(spaces), now,
+                        model_name=weights,
+                        discarded=rejected_quality + anomalies,
+                        reconnects=reader.reconnects,
+                    )
+                    last_heartbeat = time.time()
+                write_errors = 0
+            except Exception as error:  # noqa: BLE001 - un fallo de red/Firestore no debe cerrar el detector
+                write_errors += 1
+                print(f"[{time.strftime('%H:%M:%S')}] Error al escribir en Firestore ({write_errors}): {error}", file=sys.stderr)
+                if write_errors >= 10:
+                    print("Demasiados errores seguidos; se detiene para no dejar datos inconsistentes.", file=sys.stderr)
+                    break
+                time.sleep(min(30, 2 ** write_errors))
+            finally:
+                accumulator.reset()
     except KeyboardInterrupt:
         print("\nDetenido por el usuario.")
     finally:
-        if args.camera_id:
-            try:
-                db.collection("cameras").document(args.camera_id).set(
-                    {
-                        "status": "offline",
-                        "processingStatus": "Detector detenido",
-                        "offlineSince": datetime.now(timezone.utc).isoformat(),
-                    },
-                    merge=True,
-                )
-            except Exception as error:  # noqa: BLE001 - cierre best-effort
-                print(f"No se pudo marcar la cámara como desconectada: {error}", file=sys.stderr)
-        cap.release()
+        set_camera_state(db, args.camera_id, "offline", "Detector detenido", datetime.now(timezone.utc).isoformat())
+        reader.stop()
         if args.display:
             cv2.destroyAllWindows()
 

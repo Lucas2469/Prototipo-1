@@ -18,9 +18,9 @@ export function Card({ children, className, padding = 'md', hover = false }: Car
   return (
     <div
       className={cn(
-        'bg-surface rounded-xl border border-border shadow-sm',
+        'bg-surface rounded-2xl neu-raised-sm',
         paddingMap[padding],
-        hover && 'transition-shadow duration-200 hover:shadow-md',
+        hover && 'lift hover:neu-raised',
         className,
       )}
     >
@@ -43,7 +43,7 @@ export function CardHeader({
   return (
     <div className={cn('flex items-start justify-between gap-4 mb-4', className)}>
       <div>
-        <h3 className="text-base font-semibold text-ink">{title}</h3>
+        <h2 className="text-base font-semibold text-ink">{title}</h2>
         {description && (
           <p className="text-sm text-text-secondary mt-0.5">{description}</p>
         )}

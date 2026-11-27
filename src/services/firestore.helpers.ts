@@ -21,6 +21,7 @@ export const COLLECTIONS = {
   history: 'occupancyHistory',
   audit: 'auditLog',
   settings: 'settings',
+  lotPlans: 'lotPlans',
 } as const
 
 export function requireDb() {

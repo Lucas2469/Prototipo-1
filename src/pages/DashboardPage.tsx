@@ -29,33 +29,20 @@ import { CameraStatusBadge } from '../components/ui/StatusBadge'
 import { ROLE_LABELS } from '../config/navigation'
 import { demandByHour, filterSamples, laneOccupancyRate, occupancyRate } from '../core/occupancy'
 import { useAuth } from '../contexts/AuthContext'
-import {
-  useAlerts,
-  useCameras,
-  useMisplacedReports,
-  useOccupancyHistory,
-  useScopedLanes,
-} from '../hooks/useLiveData'
+import { useOccupancyHistory, useScopedLanesState, useCamerasState, useAlertsState, useMisplacedReportsState } from '../hooks/useLiveData'
 import { camerasService } from '../services/cameras.service'
 import { authService } from '../services/auth.service'
 import { formatDate } from '../utils/cn'
+import { CHART_GRID, CHART_AXIS, TOOLTIP_PROPS } from '../config/chartTheme'
+import { DashboardSkeleton } from '../components/ui/PageSkeletons'
 
-const CHART_GRID = 'var(--color-border)'
-const CHART_AXIS = 'var(--color-text-secondary)'
-const TOOLTIP_STYLE = {
-  borderRadius: '8px',
-  border: '1px solid var(--color-border)',
-  background: 'var(--color-surface)',
-  color: 'var(--color-ink)',
-  fontSize: '13px',
-}
 
 export function DashboardPage() {
   const { user } = useAuth()
-  const lanes = useScopedLanes()
-  const cameras = useCameras()
-  const alerts = useAlerts()
-  const misplaced = useMisplacedReports()
+  const { lanes, loading: lanesLoading } = useScopedLanesState()
+  const { cameras, loading: camerasLoading } = useCamerasState()
+  const { alerts, loading: alertsLoading } = useAlertsState()
+  const { reports: misplaced, loading: misplacedLoading } = useMisplacedReportsState()
   const { samples } = useOccupancyHistory(7)
 
   const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
@@ -104,6 +91,8 @@ export function DashboardPage() {
     ocupacion: laneOccupancyRate(lane),
   }))
 
+  if (lanesLoading || camerasLoading || alertsLoading || misplacedLoading) return <DashboardSkeleton />
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -122,7 +111,7 @@ export function DashboardPage() {
         </Alert>
       )}
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="stagger grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Carriles"
           value={lanes.length}
@@ -132,11 +121,11 @@ export function DashboardPage() {
         <StatCard
           title="Espacios disponibles"
           value={available}
-          accent="primary"
+          accent="success"
           subtitle="Detectados en este momento"
           icon={<Car className="h-5 w-5" />}
         />
-        <StatCard title="Espacios ocupados" value={occupied} accent="neutral" icon={<Car className="h-5 w-5" />} />
+        <StatCard title="Espacios ocupados" value={occupied} accent="danger" icon={<Car className="h-5 w-5" />} />
         <StatCard
           title="Tasa de ocupación"
           value={`${occupancyRate(occupied, available + occupied)}%`}
@@ -146,20 +135,20 @@ export function DashboardPage() {
         <StatCard
           title="Cámaras en línea"
           value={`${scopedCameras.filter((c) => c.status === 'online').length}/${scopedCameras.length}`}
-          accent="primary"
+          accent="success"
           icon={<Camera className="h-5 w-5" />}
         />
         <StatCard
           title="Cámaras desconectadas"
           value={scopedCameras.filter((c) => c.status === 'offline').length}
-          accent="danger"
+          accent="warning"
           icon={<Camera className="h-5 w-5" />}
         />
-        <StatCard title="Alertas pendientes" value={pendingAlerts} accent="danger" icon={<AlertTriangle className="h-5 w-5" />} />
+        <StatCard title="Alertas pendientes" value={pendingAlerts} accent="warning" icon={<AlertTriangle className="h-5 w-5" />} />
         <StatCard
           title="Mal estacionados por revisar"
           value={pendingMisplaced}
-          accent="danger"
+          accent="info"
           icon={<BarChart3 className="h-5 w-5" />}
         />
       </div>
@@ -178,7 +167,7 @@ export function DashboardPage() {
               <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
               <XAxis dataKey="hour" tick={{ fontSize: 12, fill: CHART_AXIS }} stroke={CHART_GRID} />
               <YAxis tick={{ fontSize: 12, fill: CHART_AXIS }} stroke={CHART_GRID} unit="%" domain={[0, 100]} />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip {...TOOLTIP_PROPS} />
               <Legend />
               <Area
                 type="monotone"
@@ -214,7 +203,7 @@ export function DashboardPage() {
                 stroke={CHART_GRID}
                 width={130}
               />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip {...TOOLTIP_PROPS} />
               <Bar dataKey="ocupacion" name="Ocupación" fill="var(--color-primary)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>

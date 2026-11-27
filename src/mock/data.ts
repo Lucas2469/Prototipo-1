@@ -361,7 +361,9 @@ export const MOCK_SETTINGS: SystemSettings = {
   overlapThreshold: 0.35,
   proximityRadiusMeters: 300,
   angleToleranceDeg: 25,
-  defaultModelKey: 'yolov8n',
+  defaultModelKey: 'yolo26n',
+  misplacedDwellMinutes: 3,
+  autoConfirmMap: true,
 }
 
 export function getMockRates(): LaneRate[] {

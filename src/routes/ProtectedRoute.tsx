@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import type { UserRole } from '../types'
-import { LoadingState } from '../components/ui/EmptyState'
+import { AppLoader } from '../components/brand/AppLoader'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -13,9 +13,7 @@ export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <LoadingState />
-      </div>
+      <AppLoader fullScreen message="Verificando tu sesión…" />
     )
   }
 
@@ -36,9 +34,7 @@ export function RoleRedirect() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <LoadingState />
-      </div>
+      <AppLoader fullScreen message="Verificando tu sesión…" />
     )
   }
 

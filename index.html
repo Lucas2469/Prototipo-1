@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#e3e0d4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="Estacionamiento Inteligente" />
+    <meta property="og:description" content="Encuentra dónde estacionar antes de llegar: disponibilidad en tiempo real en Cercado de Cochabamba." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/icon-512.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Sistema de estacionamiento tarifado con detección de ocupación por visión artificial — municipio de Cercado, Cochabamba." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,7 +20,21 @@
     <title>Estacionamiento Inteligente · Cercado de Cochabamba</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Pantalla de carga inicial: se reemplaza sola cuando React arranca.
+           Usa la misma marca y animación que components/brand/BrandMark.tsx. -->
+      <style>
+        .splash{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;background:#111418;color:#8795a7;font-family:system-ui,-apple-system,sans-serif}
+        .splash p{margin:0;font-size:.875rem;color:#9aa5b4}
+        .splash svg{width:18rem;max-width:80vw;display:block}
+        .brand-mark__wheel, .brand-mark__body { transform-box: view-box; } .brand-mark__body { transform-origin: 120px 66px; } /* En movimiento: el suelo corre a tres velocidades (profundidad), las estelas se desvanecen hacia atrás, y las ruedas giran. */ .brand-mark--spin .brand-mark__wheel { animation: mark-wheel 0.7s linear infinite; } .brand-mark--spin .brand-mark__road-a { animation: mark-road-a 0.55s linear infinite; } .brand-mark--spin .brand-mark__road-b { animation: mark-road-b 0.4s linear infinite; } .brand-mark--spin .brand-mark__road-c { animation: mark-road-c 0.22s linear infinite; } .brand-mark--spin .brand-mark__streak { animation: mark-streak 0.8s linear infinite; animation-delay: calc(var(--i, 0) * -0.17s); } .brand-mark--spin .brand-mark__speed { animation: mark-speed 0.7s ease-in-out infinite; } .brand-mark--spin .brand-mark__body { animation: mark-bounce 0.45s ease-in-out infinite; } @keyframes mark-wheel { to { transform: rotate(360deg); } } @keyframes mark-road-a { to { stroke-dashoffset: -18; } } @keyframes mark-road-b { to { stroke-dashoffset: -40; } } @keyframes mark-road-c { to { stroke-dashoffset: -11; } } @keyframes mark-streak { 0% { transform: translateX(8px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateX(-30px); opacity: 0; } } @keyframes mark-speed { 0%, 100% { transform: translateX(0); opacity: 1; } 50% { transform: translateX(-5px); opacity: 0.45; } } @keyframes mark-bounce { 0%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-0.9px) rotate(-0.25deg); } 60% { transform: translateY(0.2px) rotate(0.15deg); } } 
+        @media (prefers-reduced-motion:reduce){.splash *{animation:none!important}}
+      </style>
+      <div class="splash" role="status">
+        <svg viewBox="0 12 240 86" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="brand-mark brand-mark--spin" aria-hidden="true" focusable="false"><g class="brand-mark__streaks"><path d="M2 28 H16" opacity="0.5" class="brand-mark__streak" style="--i:0"></path><path d="M0 38 H11" opacity="0.8" class="brand-mark__streak" style="--i:1"></path><path d="M3 50 H17" opacity="1" class="brand-mark__streak" style="--i:2"></path><path d="M0 58 H9" opacity="0.7" class="brand-mark__streak" style="--i:3"></path><path d="M4 66 H18" opacity="1" class="brand-mark__streak" style="--i:4"></path><path d="M0 74 H13" opacity="0.55" class="brand-mark__streak" style="--i:5"></path></g><g class="brand-mark__body"><path d="M22 66 L20 54 Q20 48 28 46 L52 42 Q64 38 78 34 Q96 22 124 22 Q146 23 160 40 L214 52 Q230 55 230 62 L230 66 L204 66 A18 18 0 0 0 168 66 L82 66 A18 18 0 0 0 46 66 Z" pathLength="1"></path><path d="M98 41 L113 29 Q132 26 147 31 L158 41 Z"></path><path d="M76 50 L98 56 M76 57 L98 60"></path><path d="M12 38 L48 33 M30 46 V36"></path><path d="M200 50 L220 54"></path></g><g class="brand-mark__wheel" style="transform-origin:64px 66px"><circle cx="64" cy="66" r="12"></circle><circle cx="64" cy="66" r="3"></circle><path d="M64 62.5 V57" transform="rotate(0 64 66)" stroke-width="1.8199999999999998"></path><path d="M64 62.5 V57" transform="rotate(72 64 66)" stroke-width="1.8199999999999998"></path><path d="M64 62.5 V57" transform="rotate(144 64 66)" stroke-width="1.8199999999999998"></path><path d="M64 62.5 V57" transform="rotate(216 64 66)" stroke-width="1.8199999999999998"></path><path d="M64 62.5 V57" transform="rotate(288 64 66)" stroke-width="1.8199999999999998"></path></g><g class="brand-mark__wheel" style="transform-origin:186px 66px"><circle cx="186" cy="66" r="12"></circle><circle cx="186" cy="66" r="3"></circle><path d="M186 62.5 V57" transform="rotate(0 186 66)" stroke-width="1.8199999999999998"></path><path d="M186 62.5 V57" transform="rotate(72 186 66)" stroke-width="1.8199999999999998"></path><path d="M186 62.5 V57" transform="rotate(144 186 66)" stroke-width="1.8199999999999998"></path><path d="M186 62.5 V57" transform="rotate(216 186 66)" stroke-width="1.8199999999999998"></path><path d="M186 62.5 V57" transform="rotate(288 186 66)" stroke-width="1.8199999999999998"></path></g><g class="brand-mark__ground"><path d="M0 80 H240" stroke-width="1.4" opacity="0.6"></path><path class="brand-mark__road-a" d="M0 86 H240" stroke-dasharray="10 8" stroke-width="2"></path><path class="brand-mark__road-b" d="M0 91 H240" stroke-dasharray="26 14" stroke-width="1.4" opacity="0.5"></path><path class="brand-mark__road-c" d="M0 94 H240" stroke-dasharray="2 9" stroke-width="1.6" opacity="0.4"></path></g></svg>
+        <p>Cargando…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

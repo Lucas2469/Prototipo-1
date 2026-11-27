@@ -1,10 +1,12 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   Hand,
   AlertTriangle,
   BarChart3,
   Bell,
   BellRing,
+  ChevronDown,
   Camera,
   Clock,
   DollarSign,
@@ -23,6 +25,7 @@ import {
 import { NAV_ITEMS } from '../../config/navigation'
 import { ROLE_LABELS } from '../../config/navigation'
 import { useAuth } from '../../contexts/AuthContext'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { UserRole } from '../../types'
 import { cn } from '../../utils/cn'
 import { AppLogo } from './AppLogo'
@@ -52,17 +55,61 @@ interface SidebarProps {
   onClose: () => void
 }
 
+/**
+ * Secciones que siempre se ven completas (son pocas). El resto se pliega: así el menú
+ * muestra pocas opciones a la vez (ley de Hick) y la sección actual queda abierta.
+ */
+const ALWAYS_OPEN = new Set(['Principal', 'Usuario'])
+
 export function Sidebar({ open, onClose }: SidebarProps) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+
+  const filteredItems = user
+    ? NAV_ITEMS.filter((item) => (item.roles as readonly UserRole[]).includes(user.role))
+    : []
+  const sections = [...new Set(filteredItems.map((item) => item.section))]
+
+  const activeSection = filteredItems.find(
+    (item) => location.pathname === item.path || location.pathname.startsWith(item.path + '/'),
+  )?.section
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(activeSection ? [activeSection] : []))
+
+  // La sección de la pantalla actual siempre queda abierta
+  useEffect(() => {
+    if (activeSection) setExpanded((prev) => (prev.has(activeSection) ? prev : new Set(prev).add(activeSection)))
+  }, [activeSection])
+
+  const hidden = !isDesktop && !open
+
+  // Menú móvil: foco al abrir, Escape para cerrar y devolver el foco al botón que lo abrió
+  useEffect(() => {
+    if (isDesktop || !open) return
+    returnFocusRef.current = document.activeElement as HTMLElement | null
+    closeRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      returnFocusRef.current?.focus?.()
+    }
+  }, [open, isDesktop, onClose])
 
   if (!user) return null
 
-  const filteredItems = NAV_ITEMS.filter((item) =>
-    (item.roles as readonly UserRole[]).includes(user.role),
-  )
-
-  const sections = [...new Set(filteredItems.map((item) => item.section))]
+  const toggle = (section: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(section)) next.delete(section)
+      else next.add(section)
+      return next
+    })
 
   const handleLogout = async () => {
     await logout()
@@ -71,43 +118,61 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   return (
     <>
-      {open && (
-        <div
-          className="fixed inset-0 bg-dark/50 z-40 lg:hidden"
-          onClick={onClose}
-          aria-hidden="true"
-        />
+      {open && !isDesktop && (
+        <div className="fixed inset-0 bg-overlay z-(--z-overlay)" onClick={onClose} aria-hidden="true" />
       )}
 
       <aside
+        // "inert" saca el menú cerrado del orden de tabulación y del árbol de accesibilidad
+        inert={hidden}
         className={cn(
-          'fixed top-0 left-0 z-50 h-full w-64 bg-dark flex flex-col',
-          'transition-transform duration-300 ease-in-out',
-          'lg:translate-x-0 lg:static lg:z-auto',
+          'fixed top-0 left-0 z-(--z-sidebar) h-full w-64 bg-dark flex flex-col',
+          'transition-transform duration-(--duration-slow) ease-(--ease-standard)',
+          'lg:translate-x-0 lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:z-auto',
           open ? 'translate-x-0' : '-translate-x-full',
         )}
       >
         <div className="flex items-center justify-between p-4 border-b border-white/10">
-          <AppLogo size="sm" inverted />
+          <AppLogo size="sm" inverted to="/home" />
           <button
+            ref={closeRef}
             onClick={onClose}
-            className="lg:hidden text-white/60 hover:text-white p-1"
+            className="lg:hidden text-white/70 hover:text-white h-10 w-10 inline-flex items-center justify-center rounded-lg"
             aria-label="Cerrar menú"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-4 px-3">
-          {sections.map((section) => (
-            <div key={section} className="mb-4">
-              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/70">
-                {section}
-              </p>
-              <ul className="space-y-0.5">
-                {filteredItems
-                  .filter((item) => item.section === section)
-                  .map((item) => {
+        <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto py-4 px-3">
+          {sections.map((section) => {
+            const collapsible = !ALWAYS_OPEN.has(section)
+            const isOpen = !collapsible || expanded.has(section)
+            const listId = `nav-${section.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}`
+            const items = filteredItems.filter((item) => item.section === section)
+            return (
+              <div key={section} className="mb-3">
+                {collapsible ? (
+                  <button
+                    type="button"
+                    onClick={() => toggle(section)}
+                    aria-expanded={isOpen}
+                    aria-controls={listId}
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+                  >
+                    <span>
+                      {section} <span className="font-normal normal-case tracking-normal">({items.length})</span>
+                    </span>
+                    <ChevronDown
+                      className={cn('h-4 w-4 transition-transform duration-(--duration-base)', isOpen && 'rotate-180')}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : (
+                  <p className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/70">{section}</p>
+                )}
+                <ul id={listId} hidden={!isOpen} className="space-y-0.5 mt-0.5">
+                  {items.map((item) => {
                     const Icon = iconMap[item.icon] ?? Map
                     return (
                       <li key={item.path}>
@@ -116,9 +181,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                           onClick={onClose}
                           className={({ isActive }) =>
                             cn(
-                              'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200',
+                              'relative flex items-center gap-3 px-3 py-2.5 min-h-10 rounded-lg text-sm font-medium transition-colors duration-(--duration-base)',
                               isActive
-                                ? 'bg-primary text-white shadow-sm'
+                                ? 'bg-primary text-on-primary shadow-sm before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-primary-bright'
                                 : 'text-white/70 hover:text-white hover:bg-white/10',
                             )
                           }
@@ -129,14 +194,18 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                       </li>
                     )
                   })}
-              </ul>
-            </div>
-          ))}
+                </ul>
+              </div>
+            )
+          })}
         </nav>
 
         <div className="p-4 border-t border-white/10">
           <div className="flex items-center gap-3 mb-3 px-1">
-            <div className="h-9 w-9 rounded-full bg-primary/20 flex items-center justify-center text-primary-bright font-semibold text-sm shrink-0">
+            <div
+              className="h-9 w-9 rounded-full bg-primary/20 flex items-center justify-center text-primary-bright font-semibold text-sm shrink-0"
+              aria-hidden="true"
+            >
               {user.displayName.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -146,7 +215,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           </div>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2.5 min-h-10 rounded-lg text-sm font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             Cerrar sesión

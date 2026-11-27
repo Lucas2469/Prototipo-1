@@ -1,4 +1,4 @@
-import { forwardRef, type InputHTMLAttributes, useState } from 'react'
+import { forwardRef, type InputHTMLAttributes, useId, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '../../utils/cn'
 import { IconButton } from './IconButton'
@@ -11,7 +11,8 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, hint, id, type, ...props }, ref) => {
-    const inputId = id || label?.toLowerCase().replace(/\s+/g, '-')
+    const generatedId = useId()
+    const inputId = id || generatedId
     const [showPassword, setShowPassword] = useState(false)
     const isPassword = type === 'password'
 
@@ -28,10 +29,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             type={isPassword && showPassword ? 'text' : type}
             className={cn(
-              'w-full h-10 px-3 rounded-lg border bg-surface text-sm text-ink',
-              'placeholder:text-text-secondary/60 transition-colors duration-200',
+              'w-full h-10 px-3 rounded-xl border bg-surface-muted text-sm text-ink neu-inset-sm',
+              'placeholder:text-text-secondary transition-colors duration-200',
               'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
-              error ? 'border-danger' : 'border-border',
+              error ? 'border-danger' : 'border-control-border',
               isPassword && 'pr-10',
               className,
             )}

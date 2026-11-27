@@ -15,14 +15,26 @@ interface HeatmapProps {
   toHour?: number
 }
 
+/**
+ * Escala por niveles (no continua): cada nivel usa una mezcla fija del color de marca y
+ * un color de texto que cumple contraste AA (4.5:1) en modo claro y oscuro.
+ * El valor numérico se muestra siempre dentro de la celda, así el color no es el único dato.
+ */
+const LEVELS = [
+  { max: 25, mix: 14, onFill: false },
+  { max: 50, mix: 28, onFill: false },
+  { max: 70, mix: 42, onFill: false },
+  { max: Infinity, mix: 100, onFill: true },
+]
+
 function cellStyle(value: number | undefined) {
   if (value === undefined) {
     return { background: 'var(--color-surface-muted)', color: 'var(--color-text-secondary)' }
   }
-  const alpha = 0.12 + (value / 100) * 0.88
+  const level = LEVELS.find((l) => value < l.max) ?? LEVELS[LEVELS.length - 1]
   return {
-    background: `color-mix(in srgb, var(--color-primary) ${Math.round(alpha * 100)}%, transparent)`,
-    color: value >= 55 ? '#ffffff' : 'var(--color-ink)',
+    background: `color-mix(in srgb, var(--color-primary) ${level.mix}%, var(--color-surface))`,
+    color: level.onFill ? 'var(--color-on-primary)' : 'var(--color-ink)',
   }
 }
 
@@ -35,9 +47,9 @@ export function Heatmap({ data, fromHour = 7, toHour = 21 }: HeatmapProps) {
       <table className="w-full border-separate" style={{ borderSpacing: 3 }}>
         <thead>
           <tr>
-            <th className="w-10" />
+            <th className="w-10"><span className="sr-only">Día</span></th>
             {hours.map((hour) => (
-              <th key={hour} className="text-[10px] font-medium text-text-secondary">
+              <th key={hour} className="text-xs font-medium text-text-secondary">
                 {String(hour).padStart(2, '0')}
               </th>
             ))}
@@ -52,7 +64,7 @@ export function Heatmap({ data, fromHour = 7, toHour = 21 }: HeatmapProps) {
                 return (
                   <td
                     key={hour}
-                    className="h-8 min-w-8 rounded text-[10px] font-semibold text-center tabular-nums"
+                    className="h-8 min-w-8 rounded text-xs font-semibold text-center tabular-nums"
                     style={cellStyle(value)}
                     title={
                       value === undefined
@@ -70,13 +82,15 @@ export function Heatmap({ data, fromHour = 7, toHour = 21 }: HeatmapProps) {
       </table>
       <div className="flex items-center gap-2 mt-3 text-xs text-text-secondary">
         <span>0%</span>
-        <span
-          className="h-2 w-40 rounded-full"
-          style={{
-            background:
-              'linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 12%, transparent), var(--color-primary))',
-          }}
-        />
+        <span className="flex gap-0.5" aria-hidden="true">
+          {LEVELS.map((level) => (
+            <span
+              key={level.mix}
+              className="h-3 w-8 rounded"
+              style={{ background: `color-mix(in srgb, var(--color-primary) ${level.mix}%, var(--color-surface))` }}
+            />
+          ))}
+        </span>
         <span>100% de ocupación</span>
       </div>
     </div>

@@ -27,7 +27,7 @@ export function EmptyState({
       <div className="flex items-center justify-center h-14 w-14 rounded-2xl bg-surface-muted text-text-secondary mb-4">
         {icon || <Inbox className="h-7 w-7" />}
       </div>
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
+      <h2 className="text-base font-semibold text-ink">{title}</h2>
       {description && (
         <p className="text-sm text-text-secondary mt-1 max-w-sm">{description}</p>
       )}
@@ -42,7 +42,7 @@ export function EmptyState({
 
 export function LoadingState({ message = 'Cargando...' }: { message?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 gap-3">
+    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-12 gap-3">
       <RefreshCw className="h-8 w-8 text-primary animate-spin" aria-hidden="true" />
       <p className="text-sm text-text-secondary">{message}</p>
     </div>
@@ -59,11 +59,11 @@ export function ErrorState({
   onRetry?: () => void
 }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center py-12 px-6">
+    <div role="alert" className="flex flex-col items-center justify-center text-center py-12 px-6">
       <div className="flex items-center justify-center h-14 w-14 rounded-2xl bg-danger/10 text-danger mb-4">
-        <AlertCircle className="h-7 w-7" />
+        <AlertCircle className="h-7 w-7" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
+      <h2 className="text-base font-semibold text-ink">{title}</h2>
       {message && (
         <p className="text-sm text-text-secondary mt-1 max-w-sm">{message}</p>
       )}
@@ -76,16 +76,4 @@ export function ErrorState({
   )
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('skeleton rounded-lg', className)} aria-hidden="true" />
-}
-
-export function SkeletonCard() {
-  return (
-    <div className="bg-surface rounded-xl border border-border p-5 space-y-3">
-      <Skeleton className="h-4 w-1/3" />
-      <Skeleton className="h-8 w-1/2" />
-      <Skeleton className="h-3 w-2/3" />
-    </div>
-  )
-}
+export { Skeleton, SkeletonCard } from './Skeleton'

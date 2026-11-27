@@ -18,6 +18,8 @@ import {
   inferConnectionType,
 } from '../core/cameraSources'
 import { getModel, modelsFor } from '../core/models'
+import { viewFor } from '../core/spaceViews'
+import { stripCredentials } from '../core/cameraUrls'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { useCameras, useLaneSpaces, useLanes, useSettings } from '../hooks/useLiveData'
@@ -53,7 +55,8 @@ export function CameraMappingPage() {
     )
   }
 
-  const mapped = spaces.filter((s) => s.cameraId === camera.id && s.roi)
+  // Cajones que ve esta cámara (como dueña o con una vista adicional)
+  const mapped = spaces.filter((s) => (s.cameraId === camera.id || !!s.views?.[camera.id]) && !!viewFor(s, camera.id))
   const diagnostics = camera.diagnostics ?? {}
   const model = getModel(camera.modelKey)
   const connection = getCameraSource(inferConnectionType(camera.streamUrl, camera.connectionType))
@@ -62,7 +65,8 @@ export function CameraMappingPage() {
     const config = {
       camera_id: camera.id,
       lane_id: camera.laneId,
-      stream_url: camera.streamUrl ?? '0',
+      // Sin usuario ni contraseña: el detector los lee de la PC con --camera-id
+      stream_url: stripCredentials(camera.streamUrl ?? '') || camera.streamUrl || '',
       connection_type: camera.connectionType ?? 'ip',
       model: model.weights,
       model_kind: model.kind,
@@ -72,7 +76,7 @@ export function CameraMappingPage() {
       angle_tolerance_deg: settings.angleToleranceDeg,
       spaces: mapped
         .sort((a, b) => a.number - b.number)
-        .map((space) => ({ space_id: space.id, label: space.label, roi: space.roi })),
+        .map((space) => ({ space_id: space.id, label: space.label, roi: viewFor(space, camera.id)?.roi, polygon: viewFor(space, camera.id)?.polygon })),
     }
     downloadFile(
       `detector-${camera.id}.json`,
@@ -99,7 +103,7 @@ export function CameraMappingPage() {
         <StatCard
           title="Espacios mapeados"
           value={`${mapped.length}/${spaces.length}`}
-          subtitle={mapped.length === 0 ? 'Sin mapeo: se usa conteo simple' : 'Detección por espacio'}
+          subtitle={mapped.length === 0 ? 'Sin mapeo: la detección no escribe estados' : 'Detección por espacio'}
           accent={mapped.length === 0 ? 'danger' : 'primary'}
         />
         <StatCard title="FPS de procesamiento" value={diagnostics.fps?.toFixed(1) ?? '—'} />
@@ -184,7 +188,7 @@ export function CameraMappingPage() {
                 <Select
                   label="Modelo de detección"
                   value={model.key}
-                  options={modelsFor('python').map((m) => ({ value: m.key, label: m.label }))}
+                  options={modelsFor('python', camera.modelKey).map((m) => ({ value: m.key, label: m.label }))}
                   onChange={async (event) => {
                     const next = getModel(event.target.value)
                     await camerasService.update(camera.id, {
@@ -207,7 +211,7 @@ export function CameraMappingPage() {
                         ? 'Cajón libre / ocupado'
                         : 'Detecta vehículos'}
                   </Badge>
-                  <span className="text-[11px] text-text-secondary">{model.trainedOn}</span>
+                  <span className="text-xs text-text-secondary">{model.trainedOn}</span>
                 </div>
                 <p className="text-xs text-text-secondary">{model.description}</p>
                 {!model.autoDownload && (
@@ -250,7 +254,7 @@ export function CameraMappingPage() {
             <p className="text-xs text-text-secondary mb-2">
               Desde la carpeta <code className="font-mono">vision/</code> del proyecto:
             </p>
-            <pre className="p-2 rounded-lg bg-surface-muted text-[11px] overflow-x-auto text-ink">
+            <pre className="p-2 rounded-lg bg-surface-muted text-xs overflow-x-auto text-ink">
 {detectorCommand({
   streamUrl: camera.streamUrl,
   connectionType: camera.connectionType,
@@ -265,8 +269,9 @@ export function CameraMappingPage() {
 })}
             </pre>
             {camera.requiresPassword && (
-              <p className="text-[11px] text-text-secondary mt-2">
-                Reemplaza CONTRASEÑA por la de la cámara: no la guardamos en la base de datos.
+              <p className="text-xs text-text-secondary mt-2">
+                La contraseña no va en el comando ni en la base de datos: el detector la lee de esta PC. Se guarda
+                al probar la conexión con el asistente de cámaras abierto («Agregar cámara»).
               </p>
             )}
             <p className="text-xs text-text-secondary mt-2 flex items-start gap-1.5">
@@ -288,7 +293,7 @@ export function CameraMappingPage() {
                   <span className="flex items-center gap-1.5">
                     <StatusBadge status={space.status} showIcon={false} />
                     {space.confidence !== undefined && (
-                      <span className="text-[10px] text-text-secondary tabular-nums">
+                      <span className="text-xs text-text-secondary tabular-nums">
                         {Math.round(space.confidence * 100)}%
                       </span>
                     )}

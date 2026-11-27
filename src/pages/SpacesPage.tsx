@@ -9,12 +9,13 @@ import { Button } from '../components/ui/Button'
 import { IconButton } from '../components/ui/IconButton'
 import { Dropdown } from '../components/ui/Dropdown'
 import { ConfirmDialog } from '../components/ui/Modal'
-import { LoadingState, EmptyState } from '../components/ui/EmptyState'
+import { EmptyState } from '../components/ui/EmptyState'
 import { SpaceFormModal } from '../components/parking/SpaceFormModal'
 import { useToast } from '../contexts/ToastContext'
 import { lanesService } from '../services/lanes.service'
 import { formatDate } from '../utils/cn'
 import type { CreateSpaceInput, Lane, ParkingSpace, UpdateSpaceInput } from '../types'
+import { TablePageSkeleton } from '../components/ui/PageSkeletons'
 
 export function SpacesPage() {
   const { toast } = useToast()
@@ -109,7 +110,7 @@ export function SpacesPage() {
     }
   }
 
-  if (loading) return <LoadingState message="Cargando espacios..." />
+  if (loading) return <TablePageSkeleton label="Cargando espacios" columns={5} />
 
   return (
     <div className="animate-fade-in">
@@ -132,6 +133,7 @@ export function SpacesPage() {
           className="max-w-sm"
         />
         <Select
+          aria-label="Filtrar por carril"
           value={laneFilter}
           onChange={(e) => setLaneFilter(e.target.value)}
           options={[
@@ -156,19 +158,19 @@ export function SpacesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-100 text-left">
+                <tr className="border-b border-border text-left">
                   <th className="px-5 py-3 font-medium text-text-secondary">Espacio</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Carril</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Estado</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Última actualización</th>
-                  <th className="px-5 py-3 font-medium text-text-secondary"></th>
+                  <th scope="col" className="px-5 py-3 font-medium text-text-secondary"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((space) => (
                   <tr
                     key={space.id}
-                    className="border-b border-gray-50 hover:bg-surface-muted/50 transition-colors"
+                    className="border-b border-border hover:bg-surface-muted/50 transition-colors"
                   >
                     <td className="px-5 py-3.5 font-medium">{space.label}</td>
                     <td className="px-5 py-3.5 text-text-secondary">

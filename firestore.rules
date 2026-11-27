@@ -38,15 +38,51 @@ service cloud.firestore {
       return isActive() && (profile().role == 'admin_carril' || profile().role == 'admin_sistema');
     }
 
+    // Validación de datos: aunque quien escribe sea administrador (o el detector
+    // con su cuenta de servicio, que se salta estas reglas), un cliente con un
+    // error no puede guardar estados inventados ni cifras imposibles.
+    function validSpaceData() {
+      let d = request.resource.data;
+      return (!('status' in d) || d.status in ['available', 'occupied', 'unknown', 'camera_offline', 'updating', 'manual'])
+        && (!('detectedStatus' in d) || d.detectedStatus in ['available', 'occupied'])
+        && (!('confidence' in d) || (d.confidence is number && d.confidence >= 0 && d.confidence <= 1))
+        && (!('mappingStatus' in d) || d.mappingStatus in ['proposed', 'confirmed'])
+        && (!('polygon' in d) || (d.polygon is list && d.polygon.size() >= 3 && d.polygon.size() <= 12));
+    }
+
+    function validLaneData() {
+      let d = request.resource.data;
+      return (!('status' in d) || d.status in ['active', 'inactive', 'maintenance', 'contingency'])
+        && (!('occupiedSpaces' in d) || (d.occupiedSpaces is number && d.occupiedSpaces >= 0))
+        && (!('availableSpaces' in d) || (d.availableSpaces is number && d.availableSpaces >= 0))
+        && (!('unknownSpaces' in d) || (d.unknownSpaces is number && d.unknownSpaces >= 0))
+        && (!('totalSpaces' in d) || (d.totalSpaces is number && d.totalSpaces >= 0));
+    }
+
+    // Aceptación de la política y los términos: versión y fecha como texto; el compromiso de
+    // administrador, si viene, es un sí/no (ver src/core/legal.ts)
+    function validLegalAcceptance() {
+      let d = request.resource.data;
+      return !('legalAcceptance' in d) || (
+        d.legalAcceptance is map
+        && d.legalAcceptance.keys().hasOnly(['version', 'acceptedAt', 'adminCommitment'])
+        && d.legalAcceptance.version is string
+        && d.legalAcceptance.acceptedAt is string
+        && (!('adminCommitment' in d.legalAcceptance) || d.legalAcceptance.adminCommitment is bool)
+      );
+    }
+
     // Disponibilidad: pública para lectura (la consulta el conductor, incluso sin sesión)
     match /lanes/{laneId} {
       allow read: if true;
-      allow create, update, delete: if isLaneAdmin();
+      allow create, update: if isLaneAdmin() && validLaneData();
+      allow delete: if isLaneAdmin();
     }
 
     match /spaces/{spaceId} {
       allow read: if true;
-      allow create, update, delete: if isLaneAdmin();
+      allow create, update: if isLaneAdmin() && validSpaceData();
+      allow delete: if isLaneAdmin();
     }
 
     // Perfiles de usuario (módulo 5.1)
@@ -67,6 +103,7 @@ service cloud.firestore {
                       && request.resource.data.active == true
                       && request.resource.data.role == 'conductor'
                       && request.resource.data.email == request.auth.token.email.lower()
+                      && validLegalAcceptance()
                     );
 
       // UPDATE
@@ -79,8 +116,10 @@ service cloud.firestore {
                       && request.auth.uid == uid
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                            'displayName', 'phone', 'photoURL',
-                           'followedLaneIds', 'notificationPrefs', 'lastLoginAt'
+                           'followedLaneIds', 'notificationPrefs', 'lastLoginAt',
+                           'legalAcceptance'
                          ])
+                      && validLegalAcceptance()
                     );
 
       // DELETE: solo el administrador del sistema
@@ -89,13 +128,26 @@ service cloud.firestore {
 
     // Cámaras y su diagnóstico de conexión
     match /cameras/{cameraId} {
-      allow read: if isSignedIn();
+      // Solo administradores: el registro trae la red interna (IP, rutas, usuario de la cámara)
+      allow read: if isLaneAdmin();
       allow write: if isLaneAdmin();
     }
 
-    // Reportes informativos de vehículos mal estacionados
+    // Maqueta guardada de cada carril (plano del lote con sus cajones)
+    match /lotPlans/{laneId} {
+      // Lleva una imagen real del estacionamiento: solo administradores (política de privacidad, punto 2)
+      allow read: if isLaneAdmin();
+      allow create, update: if isLaneAdmin()
+                            && request.resource.data.status in ['proposed', 'confirmed']
+                            && request.resource.data.data is string;
+      allow delete: if isLaneAdmin();
+    }
+
+    // Reportes informativos de vehículos mal estacionados.
+    // Incluyen captura del vehículo y ubicación: solo los administradores
+    // (de carril y del sistema) pueden leerlos; el conductor nunca.
     match /misplacedReports/{reportId} {
-      allow read: if isSignedIn();
+      allow read: if isLaneAdmin();
       allow create, update: if isLaneAdmin();
       allow delete: if isSystemAdmin();
     }
@@ -111,12 +163,24 @@ service cloud.firestore {
     // destinatario en el cliente, por eso la lectura es para cualquier sesión
     // iniciada. No guardar datos sensibles en estos documentos.
     match /notifications/{notificationId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
+      // Cada persona lee solo sus avisos; los dirigidos a administradores, solo los administradores
+      allow read: if isSignedIn() && (
+                    resource.data.get('userId', null) == request.auth.uid
+                    || (resource.data.get('audience', null) == 'admins' && isLaneAdmin())
+                  );
+      // Los administradores crean avisos; un conductor solo puede crearse avisos a sí mismo
+      allow create: if isLaneAdmin()
+                    || (isActive() && request.resource.data.get('userId', null) == request.auth.uid);
+      // Solo se puede marcar como leído (campo "read"), nunca editar el contenido
+      allow update: if isSignedIn()
+                    && (
+                      resource.data.get('userId', null) == request.auth.uid
+                      || (resource.data.get('audience', null) == 'admins' && isLaneAdmin())
+                    )
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
       allow delete: if isSystemAdmin();
     }
 
-    // Historial horario de ocupación (alimenta estadísticas y reportes)
     match /occupancyHistory/{sampleId} {
       allow read: if isSignedIn();
       allow write: if isLaneAdmin();

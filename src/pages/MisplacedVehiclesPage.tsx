@@ -1,21 +1,25 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle, Eye } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Eye, Trash2 } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
 import { Alert } from '../components/ui/Alert'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ConfirmDialog } from '../components/ui/Modal'
+import { DEFAULT_RETENTION_DAYS, expiredReports } from '../core/retention'
 import { Select } from '../components/ui/Select'
 import { Tabs } from '../components/ui/Tabs'
 import { MISPLACED_DISCLAIMER } from '../config/app'
 import { MISPLACED_LABELS } from '../core/vision'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { useAllSpaces, useMisplacedReports, useScopedLanes } from '../hooks/useLiveData'
+import { useScopedLanesState, useMisplacedReportsState, useAllSpacesState } from '../hooks/useLiveData'
 import { misplacedService } from '../services/misplaced.service'
 import type { MisplacedType, MisplacedVehicleReport, MisplacedVehicleStatus, ParkingSpace } from '../types'
 import { formatDate } from '../utils/cn'
+import { PALETTE } from '../config/palette'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 
 const STATUS = {
   pending: { label: 'Pendiente', variant: 'warning' as const },
@@ -27,6 +31,10 @@ const STATUS = {
 function Snapshot({ report, spaces }: { report: MisplacedVehicleReport; spaces: ParkingSpace[] }) {
   const rois = spaces.filter((s) => s.laneId === report.laneId && s.roi)
 
+  if (report.imageUrl) {
+    return <img src={report.imageUrl} alt="Captura del vehículo reportado" className="h-full w-full object-cover bg-black" />
+  }
+
   if (!report.box) {
     return (
       <div className="h-full w-full bg-surface-muted flex items-center justify-center text-xs text-text-secondary text-center px-2">
@@ -36,7 +44,7 @@ function Snapshot({ report, spaces }: { report: MisplacedVehicleReport; spaces: 
   }
 
   return (
-    <svg viewBox="0 0 160 90" className="h-full w-full bg-[#2f3439]" role="img" aria-label="Posición detectada del vehículo">
+    <svg viewBox="0 0 160 90" className="h-full w-full bg-dark-secondary" role="img" aria-label="Posición detectada del vehículo">
       {rois.map((space) => (
         <rect
           key={space.id}
@@ -45,7 +53,7 @@ function Snapshot({ report, spaces }: { report: MisplacedVehicleReport; spaces: 
           width={space.roi!.w * 160}
           height={space.roi!.h * 90}
           fill="none"
-          stroke="#e5e7eb"
+          stroke={PALETTE.warmWhite}
           strokeOpacity={0.5}
           strokeWidth={0.6}
         />
@@ -56,9 +64,9 @@ function Snapshot({ report, spaces }: { report: MisplacedVehicleReport; spaces: 
         width={report.box.w * 160}
         height={report.box.h * 90}
         rx={2}
-        fill="#d0161d"
+        fill={PALETTE.danger}
         fillOpacity={0.35}
-        stroke="#d0161d"
+        stroke={PALETTE.danger}
         strokeWidth={1.2}
       />
     </svg>
@@ -68,12 +76,16 @@ function Snapshot({ report, spaces }: { report: MisplacedVehicleReport; spaces: 
 export function MisplacedVehiclesPage() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const lanes = useScopedLanes()
-  const reports = useMisplacedReports()
-  const spaces = useAllSpaces()
+  const { lanes, loading: lanesLoading } = useScopedLanesState()
+  const { reports, loading: reportsLoading } = useMisplacedReportsState()
+  const { spaces, loading: spacesLoading } = useAllSpacesState()
   const [tab, setTab] = useState('pending')
   const [laneFilter, setLaneFilter] = useState('all')
   const [notes, setNotes] = useState<Record<string, string>>({})
+  const [retentionDays, setRetentionDays] = useState(DEFAULT_RETENTION_DAYS)
+  const [toDelete, setToDelete] = useState<string[] | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const canDelete = user?.role === 'admin_sistema'
 
   const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
   const scoped = useMemo(
@@ -98,7 +110,25 @@ export function MisplacedVehiclesPage() {
     }
   }
 
+  const expired = expiredReports(scoped, retentionDays)
+
+  const confirmDelete = async () => {
+    if (!toDelete) return
+    setDeleting(true)
+    try {
+      const n = await misplacedService.remove(toDelete)
+      toast(n === 1 ? 'Reporte y captura eliminados.' : `${n} reportes y sus capturas eliminados.`, 'success')
+      setToDelete(null)
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'No se pudieron eliminar los reportes.', 'error')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const count = (status: MisplacedVehicleStatus) => scoped.filter((r) => r.status === status).length
+
+  if (lanesLoading || reportsLoading || spacesLoading) return <ListPageSkeleton />
 
   return (
     <div className="animate-fade-in">
@@ -119,6 +149,35 @@ export function MisplacedVehiclesPage() {
       />
 
       <Alert variant="warning" className="mb-4">{MISPLACED_DISCLAIMER}</Alert>
+
+      {canDelete && (
+        <Card className="mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+            <div className="flex-1 text-sm">
+              <p className="font-medium text-ink">Conservación de capturas</p>
+              <p className="text-text-secondary">
+                Las capturas pueden mostrar placas y personas. Elimine las que superen el plazo fijado en la política de
+                privacidad (el sistema no las borra solo).
+              </p>
+            </div>
+            <label className="text-sm text-text-secondary">
+              Más de
+              <input
+                type="number"
+                min={1}
+                value={retentionDays}
+                onChange={(e) => setRetentionDays(Math.max(1, Number(e.target.value) || 1))}
+                className="mx-2 h-9 w-20 px-2 rounded-lg border border-border bg-surface text-ink"
+                aria-label="Días de conservación"
+              />
+              días
+            </label>
+            <Button size="sm" variant="outline" disabled={expired.length === 0} onClick={() => setToDelete(expired.map((r) => r.id))}>
+              <Trash2 className="h-3.5 w-3.5" /> Eliminar {expired.length}
+            </Button>
+          </div>
+        </Card>
+      )}
 
       <Tabs
         className="mb-4 w-fit"
@@ -142,15 +201,16 @@ export function MisplacedVehiclesPage() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div>
-                    <h3 className="font-semibold text-ink flex items-center gap-2">
+                    <h2 className="font-semibold text-ink flex items-center gap-2">
                       <AlertTriangle className="h-4 w-4 text-danger" />
                       {MISPLACED_LABELS[report.type as MisplacedType] ?? report.type}
-                    </h3>
+                    </h2>
                     <p className="text-sm text-text-secondary">
                       {report.laneName} · Espacio {report.spaceLabel}
                       {report.angleDeltaDeg
                         ? ` · desviado ${Math.round(report.angleDeltaDeg)}° del cajón`
                         : ''}
+                      {report.stationaryMinutes ? ` · quieto ${report.stationaryMinutes} min` : ''}
                     </p>
                   </div>
                   <Badge variant={STATUS[report.status].variant}>{STATUS[report.status].label}</Badge>
@@ -195,17 +255,38 @@ export function MisplacedVehiclesPage() {
                       <CheckCircle className="h-3.5 w-3.5" />
                       Resolver
                     </Button>
+                    {canDelete && (
+                      <Button size="sm" variant="ghost" onClick={() => setToDelete([report.id])} aria-label="Eliminar reporte">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 ) : (
-                  report.notes && (
-                    <p className="text-sm text-text-secondary mt-3">Observación: {report.notes}</p>
-                  )
+                  <div className="flex items-center justify-between gap-2 mt-3">
+                    {report.notes ? <p className="text-sm text-text-secondary">Observación: {report.notes}</p> : <span />}
+                    {canDelete && (
+                      <Button size="sm" variant="ghost" onClick={() => setToDelete([report.id])} aria-label="Eliminar reporte">
+                        <Trash2 className="h-3.5 w-3.5" /> Eliminar
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
           </Card>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => void confirmDelete()}
+        title="Eliminar reportes"
+        message={`Se eliminarán ${toDelete?.length ?? 0} reporte(s) con su captura. No se puede deshacer.`}
+        confirmLabel="Eliminar"
+        variant="danger"
+        loading={deleting}
+      />
 
       {filtered.length === 0 && (
         <EmptyState

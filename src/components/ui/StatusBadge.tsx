@@ -31,13 +31,13 @@ export function StatusBadge({ status, showIcon = true, className }: StatusBadgeP
   const config = SPACE_STATUS_CONFIG[status]
   const Icon = statusIcons[status]
 
-  const variantMap: Record<SpaceStatus, 'primary' | 'neutral' | 'danger' | 'warning'> = {
-    available: 'primary',
-    occupied: 'neutral',
+  const variantMap: Record<SpaceStatus, 'success' | 'neutral' | 'danger' | 'warning' | 'info'> = {
+    available: 'success',
+    occupied: 'danger',
     unknown: 'neutral',
-    camera_offline: 'danger',
-    updating: 'primary',
-    manual: 'warning',
+    camera_offline: 'warning',
+    updating: 'info',
+    manual: 'info',
   }
 
   return (
@@ -107,7 +107,7 @@ export function AlertBadge({ count, className }: { count: number; className?: st
     <span
       className={cn(
         'inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5',
-        'rounded-full bg-danger text-white text-xs font-semibold',
+        'rounded-full bg-danger text-on-danger text-xs font-semibold',
         className,
       )}
       aria-label={`${count} alertas pendientes`}

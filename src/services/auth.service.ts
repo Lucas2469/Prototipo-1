@@ -9,10 +9,13 @@
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  getAdditionalUserInfo,
+  GoogleAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updatePassword,
   updateProfile,
@@ -25,6 +28,8 @@ import type { RegistrationInput } from '../core/validation'
 import { MOCK_USERS } from '../mock/data'
 import type { AppUser, UserRole } from '../types'
 import { nowIso } from './firestore.helpers'
+import { LEGAL_VERSION } from '../config/legal'
+import { buildAcceptance } from '../core/legal'
 import { mockStore } from './mock.store'
 import { DEFAULT_NOTIFICATION_PREFS, usersService } from './users.service'
 
@@ -104,6 +109,61 @@ export const authService = {
     return mockUser
   },
 
+  /**
+   * Acceso con Google (ventana emergente). La primera vez crea el perfil con rol conductor;
+   * los roles administrativos solo los asigna el administrador del sistema desde Usuarios.
+   */
+  async loginWithGoogle(): Promise<AppUser> {
+    if (!(isFirebaseConfigured && auth)) {
+      throw new Error('El acceso con Google requiere Firebase configurado (.env).')
+    }
+    // Mientras se crea el perfil, el listener de sesión no debe tratar "sin perfil todavía" como "sin sesión"
+    registering = true
+    try {
+      const provider = new GoogleAuthProvider()
+      provider.setCustomParameters({ prompt: 'select_account' })
+      const credential = await signInWithPopup(auth, provider)
+      const firebaseUser = credential.user
+      const isNewUser = getAdditionalUserInfo(credential)?.isNewUser === true
+
+      let profile = await fetchUserProfile(firebaseUser.uid)
+      if (!profile) {
+        const email = (firebaseUser.email ?? '').trim().toLowerCase()
+        try {
+          if (!email) throw new Error('Tu cuenta de Google no comparte un correo con la aplicación.')
+          profile = {
+            uid: firebaseUser.uid,
+            email,
+            displayName: firebaseUser.displayName?.trim() || email.split('@')[0],
+            role: 'conductor',
+            active: true,
+            createdAt: nowIso(),
+            photoURL: firebaseUser.photoURL ?? undefined,
+            assignedLaneIds: [],
+            followedLaneIds: [],
+            notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+          }
+          await usersService.createProfile(profile)
+        } catch (error) {
+          // Sin perfil no hay sesión útil: se limpia para poder reintentar
+          if (isNewUser) await firebaseUser.delete().catch(() => undefined)
+          await signOut(auth).catch(() => undefined)
+          throw error
+        }
+      }
+      if (profile.active === false) {
+        await signOut(auth)
+        throw new Error('Esta cuenta está deshabilitada. Contacta al administrador del sistema.')
+      }
+      void usersService.registerLogin(profile.uid)
+      return profile
+    } catch (error) {
+      throw new Error(authErrorMessage(error))
+    } finally {
+      registering = false
+    }
+  },
+
   /** Registro público: crea la cuenta y su perfil con rol conductor */
   async register(input: RegistrationInput): Promise<AppUser> {
     const email = input.email.trim().toLowerCase()
@@ -130,6 +190,8 @@ export const authService = {
           assignedLaneIds: [],
           followedLaneIds: [],
           notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+          // El formulario exige marcar la aceptación: queda registrada con versión y fecha
+          legalAcceptance: buildAcceptance('conductor', LEGAL_VERSION),
         }
         await usersService.createProfile(profile)
         return profile
@@ -158,6 +220,7 @@ export const authService = {
       assignedLaneIds: [],
       followedLaneIds: [],
       notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+      legalAcceptance: buildAcceptance('conductor', LEGAL_VERSION),
     }
     mockStore.set('users', [...users, profile])
     storeMockUser(profile)

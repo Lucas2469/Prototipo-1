@@ -69,7 +69,7 @@ export function validateRegistration(input: RegistrationInput): ValidationErrors
   }
 
   if (input.acceptTerms === false) {
-    errors.acceptTerms = 'Debes aceptar las condiciones de uso.'
+    errors.acceptTerms = 'Debes aceptar los términos y la política de privacidad.'
   }
 
   return errors
@@ -93,8 +93,13 @@ export function authErrorMessage(error: unknown): string {
     'auth/email-already-in-use': 'Ya existe una cuenta registrada con este correo.',
     'auth/weak-password': 'La contraseña es demasiado débil.',
     'auth/operation-not-allowed':
-      'El acceso con correo y contraseña no está habilitado en Firebase (Authentication → Sign-in method).',
+      'Este método de acceso no está habilitado en Firebase (Authentication → Método de acceso / Sign-in method).',
     'auth/network-request-failed': 'Sin conexión con el servidor. Revisa tu internet.',
+    'auth/popup-closed-by-user': 'Cerraste la ventana de Google antes de terminar. Inténtalo de nuevo.',
+    'auth/cancelled-popup-request': 'Ya hay una ventana de Google abierta.',
+    'auth/popup-blocked': 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes del sitio e inténtalo de nuevo.',
+    'auth/unauthorized-domain': 'Este dominio no está autorizado en Firebase (Authentication → Configuración → Dominios autorizados).',
+    'auth/account-exists-with-different-credential': 'Ya existe una cuenta con ese correo. Inicia sesión con tu contraseña.',
     'auth/requires-recent-login': 'Por seguridad, vuelve a iniciar sesión antes de cambiar la contraseña.',
   }
   if (code && messages[code]) return messages[code]

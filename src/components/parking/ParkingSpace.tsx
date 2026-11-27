@@ -8,6 +8,8 @@ interface ParkingSpaceProps {
   status: SpaceStatus
   /** Marca el espacio como actualizado a mano (contingencia) */
   manual?: boolean
+  /** Por qué la visión eligió ese estado (p. ej. «tapado por un vehículo de adelante») */
+  reason?: string
   selected?: boolean
   onClick?: () => void
   size?: 'sm' | 'md'
@@ -17,6 +19,7 @@ export function ParkingSpace({
   label,
   status,
   manual,
+  reason,
   selected,
   onClick,
   size = 'md',
@@ -32,16 +35,17 @@ export function ParkingSpace({
         config.bgColor,
         config.borderColor,
         config.color,
+        status === 'occupied' ? 'neu-inset-sm' : 'neu-raised-xs',
         size === 'sm' ? 'h-12 w-12 text-xs' : 'h-16 w-16 text-sm',
         selected && 'ring-2 ring-primary ring-offset-2 ring-offset-surface',
         onClick &&
           'cursor-pointer hover:scale-105 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
       )}
-      aria-label={`Espacio ${label}: ${config.label}${manual ? ' (actualizado manualmente)' : ''}`}
-      title={`${config.label}${manual ? ' · actualización manual' : ''}`}
+      aria-label={`Espacio ${label}: ${config.label}${reason ? ` (${reason})` : ''}${manual ? ' (actualizado manualmente)' : ''}`}
+      title={`${config.label}${reason ? ` · ${reason}` : ''}${manual ? ' · actualización manual' : ''}`}
     >
       <span>{label}</span>
-      {manual && <span className="absolute top-0.5 right-1 text-[8px] font-bold">M</span>}
+      {manual && <span className="absolute top-0.5 right-1 text-xs font-bold">M</span>}
     </Component>
   )
 }
@@ -57,6 +61,7 @@ export function ParkingSpaceGrid({
     label: string
     status: SpaceStatus
     source?: 'vision' | 'manual'
+    statusReason?: string
   }>
   onSpaceClick?: (id: string) => void
   selectedIds?: string[]
@@ -70,6 +75,7 @@ export function ParkingSpaceGrid({
           label={space.label}
           status={space.status}
           manual={space.source === 'manual'}
+          reason={space.source === 'manual' ? undefined : space.statusReason}
           selected={selectedIds?.includes(space.id)}
           size={size}
           onClick={onSpaceClick ? () => onSpaceClick(space.id) : undefined}

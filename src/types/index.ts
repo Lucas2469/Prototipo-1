@@ -7,6 +7,16 @@ export interface NotificationPrefs {
   misplacedVehicles: boolean
 }
 
+/** Aceptación registrada de la política de privacidad y los términos (src/config/legal.ts) */
+export interface LegalAcceptance {
+  /** Versión de los documentos aceptada (LEGAL_VERSION) */
+  version: string
+  /** Fecha y hora de la aceptación (ISO 8601) */
+  acceptedAt: string
+  /** Administradores: aceptó el compromiso como responsable de las cámaras */
+  adminCommitment?: boolean
+}
+
 export interface AppUser {
   uid: string
   email: string
@@ -22,6 +32,7 @@ export interface AppUser {
   /** Carriles que sigue un conductor para recibir avisos */
   followedLaneIds?: string[]
   notificationPrefs?: NotificationPrefs
+  legalAcceptance?: LegalAcceptance
 }
 
 export type SpaceStatus =
@@ -61,9 +72,25 @@ export interface ParkingSpace {
   cameraId?: string
   /** Región del fotograma que ocupa este espacio (mapeo geométrico) */
   roi?: Roi
+  /**
+   * Contorno exacto del cajón en el plano de la imagen de la cámara (coordenadas 0–1), con 3 o más
+   * puntos. Lo propone el mapeo automático del detector; el motor lo usa en lugar de `roi`.
+   * NO es una coordenada GPS. Al guardar desde el editor de la app vuelve a ser un rectángulo editable.
+   */
+  polygon?: { x: number; y: number }[]
+  /** 'proposed' = lo propuso el sistema y nadie lo revisó; 'confirmed' = revisado/guardado por un administrador */
+  mappingStatus?: 'proposed' | 'confirmed'
   /** Estado calculado por visión artificial (se conserva durante la contingencia) */
   detectedStatus?: 'available' | 'occupied'
+  /** Por qué la visión eligió ese estado (p. ej. «tapado por un vehículo de adelante») */
+  statusReason?: string
   source?: 'vision' | 'manual'
+  /** Región de este mismo cajón en OTRAS cámaras (clave = id de cámara). Ver core/spaceViews.ts */
+  views?: Record<string, { roi?: Roi; polygon?: { x: number; y: number }[] }>
+  /** Última lectura de cada cámara que ve el cajón; el estado sale de fusionarlas */
+  observations?: Record<string, { state: 'occupied' | 'free' | 'unknown'; confidence: number; reason: string; atMs: number }>
+  /** Zona del estacionamiento (p. ej. «Fila A», «Planta baja») para ordenar el mapa */
+  zone?: string
 }
 
 export interface LaneSchedule {
@@ -82,6 +109,8 @@ export interface Lane {
   totalSpaces: number
   availableSpaces: number
   occupiedSpaces: number
+  /** Espacios sin lectura confiable (cámara caída, imagen inválida, vehículo en movimiento); no cuentan como libres */
+  unknownSpaces?: number
   ratePerHour: number
   currency: string
   schedules: LaneSchedule[]
@@ -93,10 +122,6 @@ export type CameraStatus = 'online' | 'offline' | 'processing' | 'unknown'
 
 /** Cómo se conecta físicamente la cámara al sistema */
 export type CameraConnectionType =
-  /** Webcam o cámara USB del equipo donde corre el detector */
-  | 'device'
-  /** Teléfono usado como cámara IP (IP Webcam, DroidCam…) */
-  | 'phone'
   /** Cámara IP con flujo HTTP/MJPEG que el navegador puede mostrar */
   | 'ip'
   /** Cámara o DVR con flujo RTSP: solo lo abre el detector de Python */
@@ -119,25 +144,25 @@ export interface Camera {
   name: string
   laneId: string
   laneName: string
+  /** Zona del estacionamiento que cubre (p. ej. «Fila A», «Entrada») */
+  zone?: string
   status: CameraStatus
   lastConnection?: string
   lastFrameUrl?: string
   detectedSpaces?: number
   processingStatus?: string
-  /** Flujo de video (rtsp://, http://) o "device" para la cámara del equipo */
+  /** Flujo de video (rtsp://, http://) o nombre del video de prueba. Nunca lleva contraseña. */
   streamUrl?: string
   resolution?: string
   model?: string
   /** Clave del modelo del catálogo (src/core/models.ts) */
   modelKey?: string
-  /** Cómo se conecta: webcam, teléfono, cámara IP, RTSP o archivo */
+  /** Cómo se conecta: cámara IP (HTTP), RTSP o archivo. Registros antiguos pueden traer 'device'/'phone' (retirados). */
   connectionType?: CameraConnectionType
   /** Usuario del flujo protegido. La contraseña NO se guarda en la base. */
   username?: string
   /** true si el flujo pide contraseña (se escribe solo al correr el detector) */
   requiresPassword?: boolean
-  /** Nombre del dispositivo elegido al conectar una webcam */
-  deviceLabel?: string
   /** Quién alimenta esta cámara: el script de Python o el navegador */
   source?: 'python' | 'browser'
   offlineSince?: string
@@ -207,6 +232,8 @@ export interface MisplacedVehicleReport {
   box?: Roi
   /** Grados de desviación respecto del cajón (reportes de vehículo torcido) */
   angleDeltaDeg?: number
+  /** Minutos que el vehículo llevaba sin moverse cuando se reportó */
+  stationaryMinutes?: number
   reviewedBy?: string
   notes?: string
 }
@@ -350,6 +377,10 @@ export interface SystemSettings {
   angleToleranceDeg: number
   /** Modelo de detección sugerido para las cámaras nuevas */
   defaultModelKey: string
+  /** Minutos que un vehículo debe estar quieto y mal puesto antes de reportarlo (evita avisar mientras entra o sale) */
+  misplacedDwellMinutes?: number
+  /** Confirma sola la maqueta cuando el barrido terminó completo y limpio (por omisión sí) */
+  autoConfirmMap?: boolean
 }
 
 export interface CreateLaneInput {
@@ -371,10 +402,12 @@ export interface CreateSpaceInput {
   label: string
   number: number
   status?: SpaceStatus
+  zone?: string
 }
 
 export interface UpdateSpaceInput {
   label?: string
+  zone?: string
   status?: SpaceStatus
   isManualOverride?: boolean
   cameraId?: string | null

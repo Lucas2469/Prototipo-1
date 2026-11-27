@@ -41,15 +41,15 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200',
+        'relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-200 neu-inset-sm',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
         'disabled:opacity-50 disabled:cursor-not-allowed',
-        checked ? 'bg-primary' : 'bg-border',
+        checked ? 'bg-primary border-primary' : 'bg-surface-muted border-control-border',
       )}
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200',
+          'absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-surface neu-raised-xs transition-transform duration-200',
           checked ? 'translate-x-5' : 'translate-x-0',
         )}
       />

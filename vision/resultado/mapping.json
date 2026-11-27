@@ -1,0 +1,24 @@
+{
+  "status": "proposed",
+  "method": "none",
+  "imageSize": {
+    "width": 3840,
+    "height": 2160
+  },
+  "coordinateSystem": "image-pixels-normalized",
+  "angleDeg": 76.93,
+  "pitchPx": 2950.9,
+  "spaces": [],
+  "stats": {
+    "segments": 1565,
+    "fromLines": 0,
+    "fromVehicles": 0,
+    "extrapolated": 0,
+    "rows": 0,
+    "meanConfidence": 0.0,
+    "needsReview": 0
+  },
+  "warnings": [
+    "No se pudo proponer ningún cajón: sin rayas legibles ni vehículos detectados."
+  ]
+}

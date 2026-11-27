@@ -3,14 +3,17 @@ import { BellOff, CheckCheck } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 import { NotificationItem } from '../components/ui/NotificationItem'
 import { Tabs } from '../components/ui/Tabs'
-import { useUserNotifications } from '../hooks/useLiveData'
+import { useUserNotificationsState } from '../hooks/useLiveData'
 import { notificationsService } from '../services/notifications.service'
 
 export function NotificationsPage() {
-  const notifications = useUserNotifications()
+  const { notifications, loading } = useUserNotificationsState()
   const [tab, setTab] = useState('all')
+
+  if (loading) return <ListPageSkeleton label="Cargando notificaciones" />
 
   const unread = notifications.filter((n) => !n.read)
   const filtered = notifications.filter((n) =>

@@ -1,0 +1,187 @@
+rules_version = '2';
+
+// Reglas de seguridad de Firestore — pendiente urgente del manual técnico (sección 10).
+//
+// Idea general:
+//   - lanes y spaces son información pública de disponibilidad: lectura abierta,
+//     escritura solo para administradores autenticados.
+//   - el resto de colecciones requiere sesión iniciada.
+//   - users: cada quien lee y edita su propio perfil personal; el rol, el estado
+//     y los carriles asignados solo los cambia el administrador del sistema, que
+//     también crea y elimina perfiles. El registro público crea solo conductores.
+//
+// Desplegar con:  firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function profileExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActive() {
+      return profileExists() && profile().active == true;
+    }
+
+    function isSystemAdmin() {
+      return isActive() && profile().role == 'admin_sistema';
+    }
+
+    function isLaneAdmin() {
+      return isActive() && (profile().role == 'admin_carril' || profile().role == 'admin_sistema');
+    }
+
+    // Validación de datos: aunque quien escribe sea administrador (o el detector
+    // con su cuenta de servicio, que se salta estas reglas), un cliente con un
+    // error no puede guardar estados inventados ni cifras imposibles.
+    function validSpaceData() {
+      let d = request.resource.data;
+      return (!('status' in d) || d.status in ['available', 'occupied', 'unknown', 'camera_offline', 'updating', 'manual'])
+        && (!('detectedStatus' in d) || d.detectedStatus in ['available', 'occupied'])
+        && (!('confidence' in d) || (d.confidence is number && d.confidence >= 0 && d.confidence <= 1))
+        && (!('mappingStatus' in d) || d.mappingStatus in ['proposed', 'confirmed'])
+        && (!('polygon' in d) || (d.polygon is list && d.polygon.size() >= 3 && d.polygon.size() <= 12));
+    }
+
+    function validLaneData() {
+      let d = request.resource.data;
+      return (!('status' in d) || d.status in ['active', 'inactive', 'maintenance', 'contingency'])
+        && (!('occupiedSpaces' in d) || (d.occupiedSpaces is number && d.occupiedSpaces >= 0))
+        && (!('availableSpaces' in d) || (d.availableSpaces is number && d.availableSpaces >= 0))
+        && (!('unknownSpaces' in d) || (d.unknownSpaces is number && d.unknownSpaces >= 0))
+        && (!('totalSpaces' in d) || (d.totalSpaces is number && d.totalSpaces >= 0));
+    }
+
+    // Disponibilidad: pública para lectura (la consulta el conductor, incluso sin sesión)
+    match /lanes/{laneId} {
+      allow read: if true;
+      allow create, update: if isLaneAdmin() && validLaneData();
+      allow delete: if isLaneAdmin();
+    }
+
+    match /spaces/{spaceId} {
+      allow read: if true;
+      allow create, update: if isLaneAdmin() && validSpaceData();
+      allow delete: if isLaneAdmin();
+    }
+
+    // Perfiles de usuario (módulo 5.1)
+    match /users/{uid} {
+      // Cada quien lee su propio perfil; el administrador del sistema lee todos.
+      allow read: if isSignedIn() && (request.auth.uid == uid || isSystemAdmin());
+
+      // CREATE
+      //  - Registro público: la persona crea SU perfil y solo como conductor activo,
+      //    con el mismo correo de su cuenta de Authentication.
+      //  - El administrador del sistema puede crear perfiles con cualquier rol
+      //    (alta de administradores de carril u otros administradores).
+      allow create: if isSystemAdmin()
+                    || (
+                      isSignedIn()
+                      && request.auth.uid == uid
+                      && request.resource.data.uid == uid
+                      && request.resource.data.active == true
+                      && request.resource.data.role == 'conductor'
+                      && request.resource.data.email == request.auth.token.email.lower()
+                    );
+
+      // UPDATE
+      //  - El administrador del sistema edita cualquier campo (rol, estado, carriles...).
+      //  - El propio usuario solo puede tocar datos de su perfil personal: NO su rol, estado,
+      //    correo, uid ni los carriles que administra.
+      allow update: if isSystemAdmin()
+                    || (
+                      isSignedIn()
+                      && request.auth.uid == uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                           'displayName', 'phone', 'photoURL',
+                           'followedLaneIds', 'notificationPrefs', 'lastLoginAt'
+                         ])
+                    );
+
+      // DELETE: solo el administrador del sistema
+      allow delete: if isSystemAdmin();
+    }
+
+    // Cámaras y su diagnóstico de conexión
+    match /cameras/{cameraId} {
+      allow read: if isSignedIn();
+      allow write: if isLaneAdmin();
+    }
+
+    // Maqueta guardada de cada carril (plano del lote con sus cajones)
+    match /lotPlans/{laneId} {
+      allow read: if isSignedIn();
+      allow create, update: if isLaneAdmin()
+                            && request.resource.data.status in ['proposed', 'confirmed']
+                            && request.resource.data.data is string;
+      allow delete: if isLaneAdmin();
+    }
+
+    // Reportes informativos de vehículos mal estacionados
+    match /misplacedReports/{reportId} {
+      allow read: if isSignedIn();
+      allow create, update: if isLaneAdmin();
+      allow delete: if isSystemAdmin();
+    }
+
+    // Alertas del sistema
+    match /alerts/{alertId} {
+      allow read: if isSignedIn();
+      allow create, update: if isLaneAdmin();
+      allow delete: if isSystemAdmin();
+    }
+
+    // Notificaciones: la app consulta la colección completa y filtra por
+    // destinatario en el cliente, por eso la lectura es para cualquier sesión
+    // iniciada. No guardar datos sensibles en estos documentos.
+    match /notifications/{notificationId} {
+      // Cada persona lee solo sus avisos; los dirigidos a administradores, solo los administradores
+      allow read: if isSignedIn() && (
+                    resource.data.get('userId', null) == request.auth.uid
+                    || (resource.data.get('audience', null) == 'admins' && isLaneAdmin())
+                  );
+      // Los administradores crean avisos; un conductor solo puede crearse avisos a sí mismo
+      allow create: if isLaneAdmin()
+                    || (isActive() && request.resource.data.get('userId', null) == request.auth.uid);
+      // Solo se puede marcar como leído (campo "read"), nunca editar el contenido
+      allow update: if isSignedIn()
+                    && (
+                      resource.data.get('userId', null) == request.auth.uid
+                      || (resource.data.get('audience', null) == 'admins' && isLaneAdmin())
+                    )
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isSystemAdmin();
+    }
+
+    match /occupancyHistory/{sampleId} {
+      allow read: if isSignedIn();
+      allow write: if isLaneAdmin();
+    }
+
+    // Auditoría de cambios manuales
+    match /auditLog/{entryId} {
+      allow read: if isLaneAdmin();
+      allow create: if isLaneAdmin();
+      allow update, delete: if false;
+    }
+
+    // Configuración del sistema
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSystemAdmin();
+    }
+
+    // Todo lo no declarado queda cerrado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

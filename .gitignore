@@ -19,6 +19,9 @@ dist-ssr
 vision/venv
 vision/__pycache__
 vision/serviceAccountKey.json
+# Usuario y contraseña de las cámaras guardados en la PC del estacionamiento (vision/secret_store.py)
+vision/camaras.local.json
+vision/camaras.local.tmp
 vision/*.pt
 
 # Videos de prueba: son pesados y no aportan al repositorio.
@@ -26,6 +29,11 @@ vision/*.pt
 # seguimiento con:  git rm --cached vision/parking_test.mp4
 vision/*.mp4
 vision/*.avi
+
+# Conjunto etiquetado: los fotogramas y videos son pesados (se regeneran con dataset.py extraer);
+# etiquetas.csv, videos.csv, cajones/ y resultados.csv SÍ se versionan como evidencia.
+vision/dataset/frames/
+vision/dataset/videos/
 
 # Editor directories and files
 .vscode/*
@@ -37,3 +45,10 @@ vision/*.avi
 *.njsproj
 *.sln
 *.sw?
+
+# temporales de sesión
+_tmp/
+
+# Caché local de Firebase CLI y archivo vacío creado por error en PowerShell
+.firebase/
+$null

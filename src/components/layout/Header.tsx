@@ -1,37 +1,32 @@
-import { Bell, Menu, Moon, Sun } from 'lucide-react'
+import { Bell, Moon, Sun } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { MOCK_NOTIFICATIONS } from '../../mock/data'
+import { useUnreadCount } from '../../hooks/useLiveData'
 import { cn } from '../../utils/cn'
 import { useTheme } from '../../contexts/ThemeContext'
 import { AlertBadge } from '../ui/StatusBadge'
 import { IconButton } from '../ui/IconButton'
+import { AppLogo } from './AppLogo'
 
 interface HeaderProps {
   title?: string
-  onMenuClick: () => void
   className?: string
 }
 
-export function Header({ title, onMenuClick, className }: HeaderProps) {
-  const unreadCount = MOCK_NOTIFICATIONS.filter((n) => !n.read).length
+export function Header({ title, className }: HeaderProps) {
+  const unreadCount = useUnreadCount()
   const { theme, toggleTheme } = useTheme()
 
   return (
     <header
       className={cn(
-        'sticky top-0 z-30 flex items-center justify-between gap-4',
-        'h-16 px-4 lg:px-6 bg-surface border-b border-border',
+        'sticky top-0 z-(--z-header) flex items-center justify-between gap-4',
+        'h-16 px-4 lg:px-6 bg-surface shadow-(--shadow-neu-bar)',
         className,
       )}
     >
       <div className="flex items-center gap-3 min-w-0">
-        <IconButton
-          label="Abrir menú"
-          onClick={onMenuClick}
-          className="lg:hidden"
-        >
-          <Menu className="h-5 w-5" />
-        </IconButton>
+        {/* En el celular el logo ocupa el lugar del botón de menú: el menú está en la barra inferior */}
+        <AppLogo size="sm" showText={false} to="/home" className="lg:hidden" />
         {title && (
           <h1 className="text-lg font-semibold text-ink truncate">{title}</h1>
         )}
@@ -42,13 +37,19 @@ export function Header({ title, onMenuClick, className }: HeaderProps) {
           label={theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'}
           onClick={toggleTheme}
         >
-          {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          {theme === 'dark' ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
         </IconButton>
-        <Link to="/notifications" className="relative">
-          <IconButton label="Notificaciones">
-            <Bell className="h-5 w-5" />
-          </IconButton>
-          <span className="absolute -top-1 -right-1">
+        <Link
+          to="/notifications"
+          aria-label={
+            unreadCount > 0
+              ? `Notificaciones: ${unreadCount} sin leer`
+              : 'Notificaciones: no tienes pendientes'
+          }
+          className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          <Bell className="h-5 w-5" aria-hidden="true" />
+          <span className="absolute -top-1 -right-1" aria-hidden="true">
             <AlertBadge count={unreadCount} />
           </span>
         </Link>

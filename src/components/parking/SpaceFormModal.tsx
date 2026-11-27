@@ -8,7 +8,7 @@ import type { CreateSpaceInput, Lane, ParkingSpace, SpaceStatus, UpdateSpaceInpu
 const STATUS_OPTIONS: { value: SpaceStatus; label: string }[] = [
   { value: 'available', label: 'Disponible' },
   { value: 'occupied', label: 'Ocupado' },
-  { value: 'unknown', label: 'Sin información' },
+  { value: 'unknown', label: 'Indeterminado' },
   { value: 'camera_offline', label: 'Cámara desconectada' },
   { value: 'manual', label: 'Modo manual' },
 ]
@@ -38,6 +38,7 @@ export function SpaceFormModal({
   const [label, setLabel] = useState(space?.label ?? '')
   const [number, setNumber] = useState(String(space?.number ?? ''))
   const [status, setStatus] = useState<SpaceStatus>(space?.status ?? 'available')
+  const [zone, setZone] = useState(space?.zone ?? '')
 
   const validate = () => {
     const next: Record<string, string> = {}
@@ -57,13 +58,19 @@ export function SpaceFormModal({
     setLoading(true)
     try {
       if (isEdit) {
-        await onSubmit({ label: label.trim(), status, isManualOverride: true })
+        // El estado manual solo se envía si se cambió: editar la etiqueta o la zona no pone el cajón en modo manual
+        await onSubmit({
+          label: label.trim(),
+          zone: zone.trim(),
+          ...(status !== space?.status && { status, isManualOverride: true }),
+        })
       } else {
         await onSubmit({
           laneId,
           label: label.trim(),
           number: Number(number),
           status,
+          zone: zone.trim() || undefined,
         })
       }
       onClose()
@@ -101,6 +108,14 @@ export function SpaceFormModal({
           onChange={(e) => setLabel(e.target.value)}
           error={errors.label}
           placeholder="01"
+        />
+
+        <Input
+          label="Zona (opcional)"
+          value={zone}
+          onChange={(e) => setZone(e.target.value)}
+          placeholder="Fila A, Planta baja, Entrada…"
+          hint="Agrupa los cajones en el mapa. Use el mismo nombre en las cámaras que cubren esa zona."
         />
 
         {!isEdit && (

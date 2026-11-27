@@ -1,4 +1,4 @@
-import { forwardRef, type SelectHTMLAttributes } from 'react'
+import { forwardRef, type SelectHTMLAttributes, useId } from 'react'
 import { cn } from '../../utils/cn'
 
 interface SelectOption {
@@ -16,7 +16,8 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, label, error, hint, id, options, placeholder, ...props }, ref) => {
-    const selectId = id || label?.toLowerCase().replace(/\s+/g, '-')
+    const generatedId = useId()
+    const selectId = id || generatedId
 
     return (
       <div className="flex flex-col gap-1.5">
@@ -29,13 +30,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           ref={ref}
           id={selectId}
           className={cn(
-            'w-full h-10 px-3 rounded-lg border bg-surface text-sm text-ink',
+            'w-full h-10 px-3 rounded-xl border bg-surface-muted text-sm text-ink neu-inset-sm',
             'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
             'transition-colors duration-200',
-            error ? 'border-danger' : 'border-border',
+            error ? 'border-danger' : 'border-control-border',
             className,
           )}
           aria-invalid={!!error}
+          aria-describedby={error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined}
           {...props}
         >
           {placeholder && (
@@ -50,11 +52,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           ))}
         </select>
         {error && (
-          <p className="text-xs text-danger" role="alert">
+          <p id={`${selectId}-error`} className="text-xs text-danger" role="alert">
             {error}
           </p>
         )}
-        {hint && !error && <p className="text-xs text-text-secondary">{hint}</p>}
+        {hint && !error && (
+          <p id={`${selectId}-hint`} className="text-xs text-text-secondary">
+            {hint}
+          </p>
+        )}
       </div>
     )
   },

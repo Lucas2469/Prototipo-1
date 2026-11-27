@@ -6,15 +6,19 @@ import { hasErrors, passwordStrength, validateRegistration, type ValidationError
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { AppLogo } from '../components/layout/AppLogo'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
+import { GoogleButton } from '../components/auth/GoogleButton'
 import { authService } from '../services/auth.service'
 import { cn } from '../utils/cn'
+import { BrandMark } from '../components/brand/BrandMark'
 
 /** Registro de conductores (perfil, módulo 5.1) */
 export function RegisterPage() {
+  useDocumentTitle('Crear cuenta')
   const { user, register } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
@@ -59,16 +63,17 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       <div className="hidden lg:flex lg:w-1/2 bg-dark relative overflow-hidden items-center justify-center p-12">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-danger/10" />
         <div className="relative text-center max-w-md animate-fade-in">
-          <AppLogo size="lg" inverted className="justify-center mb-8" />
+          <AppLogo size="lg" showText={false} className="mx-auto mb-6" inverted />
           <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
           <p className="text-white/70 leading-relaxed">
             Consulta la disponibilidad de los carriles del estacionamiento tarifado del municipio de
             Cercado y recibe avisos cuando se liberen espacios.
           </p>
+          <BrandMark animate className="w-72 max-w-full mx-auto mt-10 text-primary-bright" />
         </div>
       </div>
 
@@ -158,11 +163,13 @@ export function RegisterPage() {
                   type="checkbox"
                   checked={acceptTerms}
                   onChange={(e) => setAcceptTerms(e.target.checked)}
-                  className="h-4 w-4 mt-0.5 accent-[#00799f]"
+                  className="h-4 w-4 mt-0.5 accent-primary"
                 />
                 <span className="text-xs text-text-secondary leading-relaxed">
-                  Entiendo que la plataforma solo informa la disponibilidad de los carriles del
-                  municipio de Cercado. {NO_PAYMENT_NOTICE}
+                  Leí y acepto los{' '}
+                  <Link to="/terminos" target="_blank" className="text-primary underline">Términos y condiciones</Link> y la{' '}
+                  <Link to="/privacidad" target="_blank" className="text-primary underline">Política de privacidad</Link>.
+                  Entiendo que la plataforma solo informa la disponibilidad de los carriles. {NO_PAYMENT_NOTICE}
                 </span>
               </label>
               {errors.acceptTerms && <p className="text-xs text-danger -mt-2">{errors.acceptTerms}</p>}
@@ -178,6 +185,17 @@ export function RegisterPage() {
                 Crear cuenta
               </Button>
             </form>
+
+            <div className="mt-4">
+              <GoogleButton
+                label="Registrarme con Google"
+                disabled={loading}
+                onSuccess={() => {
+                  toast('Sesión iniciada con Google. ¡Bienvenido!', 'success')
+                  navigate('/map', { replace: true })
+                }}
+              />
+            </div>
 
             <p className="text-sm text-text-secondary text-center mt-5">
               ¿Ya tienes cuenta?{' '}

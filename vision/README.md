@@ -77,13 +77,13 @@ usar geometría.
 ## 6. Correr el detector
 
 ```
-python detect.py --source 0 --lane-id lane-001 --camera-id cam-001 --display
-python detect.py --source 0 --lane-id lane-001 --model yolov8n-obb --angle-tolerance 25
+python detect.py --source "rtsp://192.168.1.64/Streaming/Channels/101" --lane-id lane-001 --camera-id cam-001 --display
+python detect.py --source parking_test.mp4 --lane-id lane-001 --model yolo26n-obb --angle-tolerance 25
 ```
 
 | Opción | Para qué sirve |
 | --- | --- |
-| `--source` | `0` para la webcam, o la ruta a un video (`--source parking_test.mp4`), o una URL RTSP |
+| `--source` | URL RTSP/HTTP de la cámara IP (sin contraseña: se lee de la PC con `--camera-id`) o la ruta a un video de prueba (`--source parking_test.mp4`). La webcam no se admite |
 | `--lane-id` | carril de la colección `lanes` que se actualiza |
 | `--camera-id` | cámara de la colección `cameras`: recibe el latido y el diagnóstico (FPS, inferencia) |
 | `--model` | clave del catálogo o ruta a unos pesos `.pt` |
@@ -139,3 +139,29 @@ son matemáticas puras.
 - Los modelos orientados fueron entrenados con imágenes aéreas: con una cámara casi a nivel del
   suelo detectan peor que los COCO. Conviene probar los dos con el video del carril real.
 - La calidad de la detección depende del encuadre, la iluminación y la resolución de la cámara.
+
+## Estabilidad, rendimiento y evaluación (nuevo)
+
+`detect.py` ahora pasa cada lectura por `stability.py` antes de escribir en Firestore:
+
+- **Sin lag:** un hilo lee la cámara y entrega siempre el fotograma más reciente; si el flujo se cae, reconecta solo.
+- **Ritmo controlado:** `--max-fps 4` (por defecto) limita cuánto trabaja el modelo; `--imgsz 480` lo acelera en equipos modestos. Con GPU usa media precisión automáticamente.
+- **Imágenes dudosas:** si la imagen está oscura, quemada, borrosa o congelada, no se interpreta y se conserva el último estado confiable (la app muestra la cámara como "degradada").
+- **Sin parpadeos:** un cajón cambia de estado tras varios ciclos seguidos que lo confirman (`--confirm-occupied 2`, `--confirm-free 4`).
+- **Sin datos absurdos:** se descartan cajas diminutas, gigantes, deformes o duplicadas, y fotogramas con muchos más vehículos de los que caben.
+- **Menos cuota:** solo se escribe cuando algo cambia (o cada `--heartbeat` s) y los cajones se cachean 30 s.
+
+Evaluar con datos reales (sin sobreajuste): etiqueta unos instantes del video en un CSV y corre
+
+    python evaluate.py --video parking_test.mp4 --truth verdad.csv --lane-id lane-001 --model yolov8n --model yolov8s
+
+El script calibra umbrales con el 70 % inicial, los mide en el 30 % final y diagnostica sobreajuste o subajuste. Pruebas: `python test_stability.py`, `python test_pipeline.py`, `python test_geometry.py`.
+
+
+## Motor avanzado (polígonos, seguimiento y mapeo automático)
+
+`detect.py` usa por defecto `--engine polygons`: seguimiento de vehículos, cajones como polígonos y tres estados
+(libre / ocupado / indeterminado). `analyze.py` procesa una foto, un video o una cámara sin tocar Firebase y puede
+proponer el mapeo (`--auto-map`); `push_mapping.py` lo lleva a Firestore (simulación por defecto, `--apply` para escribir).
+`evaluate.py` compara modelos, tamaños y mosaicos con métricas reproducibles.
+Guía completa, limitaciones y calibración: [`docs/VISION-AVANZADA.md`](../docs/VISION-AVANZADA.md).

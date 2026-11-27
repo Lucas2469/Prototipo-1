@@ -100,7 +100,7 @@ export function boxInside(roi: Roi, box: Roi): number {
   return boxArea > 0 ? intersectionArea(roi, box) / boxArea : 0
 }
 
-function vehicleDetections(detections: Detection[], opts: DetectionOptions): Detection[] {
+export function vehicleDetections(detections: Detection[], opts: DetectionOptions): Detection[] {
   return detections.filter(
     (d) => VEHICLE_CLASSES.has(d.className) && d.confidence >= opts.confidenceThreshold,
   )

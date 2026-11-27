@@ -2,28 +2,79 @@
 @import "leaflet/dist/leaflet.css";
 
 @theme {
-  /* Paleta estricta: cyan, rojo, negro y blanco */
-  --color-primary: #00799f;
-  --color-primary-dark: #00637f;
-  --color-primary-light: #00aeef;
-  --color-primary-bright: #00aeef;
+  /* Paleta: azul grisáceo metálico, grafito, negro profundo, gris acero y blanco cálido.
+       #8795A7  azul grisáceo metálico  (color de marca / acentos)
+       #292D34  gris grafito            (superficies oscuras)
+       #111418  negro profundo          (sidebar, fondos oscuros)
+       #5E626B  gris acero              (texto secundario, estados neutros)
+       #E8E5D9  blanco cálido           (fondos claros y texto sobre oscuro)
+     En modo claro el color de marca usa una versión más oscura del azul grisáceo
+     (#4e5e72) para que los botones con texto claro mantengan contraste legible. */
+  --color-primary: #4e5e72;
+  --color-primary-dark: #3f4d5f;
+  --color-primary-light: #8795a7;
+  --color-primary-bright: #8795a7;
+  --color-on-primary: #e8e5d9;
+
+  /* El "blanco" de Tailwind (text-white, border-white/10...) pasa a ser el blanco cálido */
+  --color-white: #e8e5d9;
 
   /* Superficies "siempre oscuras" (sidebar, panel de login, nav de landing).
      No cambian con el modo claro/oscuro: son parte de la identidad de marca. */
-  --color-dark: #08090a;
-  --color-dark-secondary: #111315;
+  --color-dark: #111418;
+  --color-dark-secondary: #292d34;
 
-  /* Tokens de tema: cambian de valor dentro de .dark { } más abajo */
-  --color-surface: #ffffff;
-  --color-surface-muted: #f4f6f8;
-  --color-ink: #08090a;
-  --color-text-secondary: #4b5563;
-  --color-border: #e5e7eb;
+  --color-surface: #ece9de;
+  --color-surface-muted: #e3e0d4;
+  --color-ink: #111418;
+  --color-text-secondary: #50545d;
+  --color-border: #cfccbe;
+  /* Borde de controles (campos, interruptores): 3:1 sobre el fondo, mínimo exigido por WCAG 1.4.11 */
+  --color-control-border: #7d7968;
 
-  --color-danger: #d0161d;
-  --color-success: #00799f;
-  --color-occupied: #374151;
-  --color-unknown: #52525b;
+  /* Neumorfismo: relieve suave con una luz arriba a la izquierda. Cada elemento "sale" de la
+     superficie (raised) o "se hunde" en ella (inset). Los bordes de los controles se conservan
+     porque la sombra sola no basta para distinguirlos. */
+  --neu-light: rgb(255 255 255 / 0.9);
+  --neu-dark: rgb(128 118 92 / 0.34);
+  --shadow-neu-raised: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
+  --shadow-neu-raised-sm: 4px 4px 9px var(--neu-dark), -4px -4px 9px var(--neu-light);
+  --shadow-neu-raised-xs: 2px 2px 5px var(--neu-dark), -2px -2px 5px var(--neu-light);
+  --shadow-neu-inset: inset 3px 3px 7px var(--neu-dark), inset -3px -3px 7px var(--neu-light);
+  --shadow-neu-bar: 0 10px 18px -12px var(--neu-dark);
+  --shadow-neu-inset-sm: inset 2px 2px 4px var(--neu-dark), inset -2px -2px 4px var(--neu-light);
+
+  --color-danger: #a8222a;
+  --color-on-danger: #e8e5d9;
+  /* Colores de estado: se leen de inmediato (verde = libre, rojo = ocupado, ámbar = atención,
+     celeste = información) y combinan con el azul grisáceo de la marca. En cada uno, el texto
+     usa un tono oscuro para cumplir contraste AA sobre fondos claros. */
+  --color-success: #1b5c3e;
+  --color-warning: #6c4300;
+  --color-info: #1f5877;
+  --color-occupied: #292d34;
+  --color-unknown: #5e626b;
+
+  /* Superposiciones y capas (z-index) */
+  --color-overlay: rgb(17 20 24 / 0.55);
+  --z-header: 30;
+  --z-overlay: 40;
+  --z-sidebar: 50;
+  --z-modal: 50;
+  --z-menu: 60;
+  --z-toast: 70;
+
+  /* Movimiento */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-enter: 400ms;
+  --stagger-step: 55ms;
+  --lift: -2px;
+
+  /* Tamaño mínimo recomendado de un objetivo táctil (WCAG 2.5.8 pide 24px; usamos 40px) */
+  --size-target: 2.5rem;
 
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --radius-sm: 0.375rem;
@@ -35,19 +86,25 @@
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.05);
 }
 
-/* Modo oscuro: se activa agregando la clase "dark" al elemento <html>.
-   Solo redefinimos los tokens de tema; --color-primary/danger/dark
-   se mantienen iguales para conservar la paleta e identidad de marca. */
 .dark {
-  --color-surface: #141618;
-  --color-surface-muted: #0a0b0c;
-  --color-ink: #f5f6f7;
-  --color-text-secondary: #9ca3af;
-  --color-border: #2a2d31;
-  --color-primary: #00aeef;
-  --color-primary-dark: #33c1f5;
-  --color-occupied: #9ca3af;
-  --color-unknown: #9ca3af;
+  --color-surface: #20252b;
+  --color-surface-muted: #171b20;
+  --color-ink: #e8e5d9;
+  --color-text-secondary: #9aa5b4;
+  --color-border: #3d424b;
+  --color-control-border: #6f7885;
+  --neu-light: rgb(255 255 255 / 0.05);
+  --neu-dark: rgb(0 0 0 / 0.55);
+  --color-primary: #a3aebd;
+  --color-primary-dark: #b4bdca;
+  --color-on-primary: #111418;
+  --color-occupied: #b4bdca;
+  --color-unknown: #b4bdca;
+  --color-danger: #f28b90;
+  --color-success: #5fcf9d;
+  --color-warning: #e8b455;
+  --color-info: #76b9dc;
+  --color-on-danger: #111418;
 
   color-scheme: dark;
 }
@@ -58,6 +115,20 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+/* Respeta la preferencia del sistema "reducir movimiento" (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 body {
@@ -94,16 +165,167 @@ body {
   100% { background-position: 200% 0; }
 }
 
+.page-enter {
+  animation: fade-in var(--duration-enter) var(--ease-standard) backwards;
+}
+
+/* Los hijos directos aparecen uno tras otro (tarjetas, filas). Máximo 8 pasos para no alargar la espera. */
+.stagger > * {
+  animation: fade-in var(--duration-enter) var(--ease-standard) backwards;
+}
+.stagger > :nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+.stagger > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+.stagger > :nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+.stagger > :nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+.stagger > :nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+.stagger > :nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+.stagger > :nth-child(n + 8) { animation-delay: calc(var(--stagger-step) * 7); }
+
+/* Elevación al pasar el mouse: solo donde hay un puntero que pueda pasar */
+@media (hover: hover) {
+  .lift {
+    transition: transform var(--duration-base) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard);
+  }
+  .lift:hover {
+    transform: translateY(var(--lift));
+  }
+}
+
 .animate-fade-in {
-  animation: fade-in 0.3s ease-out forwards;
+  animation: fade-in 0.3s ease-out backwards;
 }
 
 .animate-pulse-subtle {
   animation: pulse-subtle 1.5s ease-in-out infinite;
 }
 
+/* Enlace "Saltar al contenido": visible solo al recibir foco con el teclado */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  font-size: 0.875rem;
+  transition: top var(--duration-fast) var(--ease-standard);
+}
+.skip-link:focus {
+  top: 0.75rem;
+}
+
+/* Relieve neumórfico (ver tokens --shadow-neu-*) */
+@utility neu-raised { box-shadow: var(--shadow-neu-raised); }
+@utility neu-raised-sm { box-shadow: var(--shadow-neu-raised-sm); }
+@utility neu-raised-xs { box-shadow: var(--shadow-neu-raised-xs); }
+@utility neu-inset { box-shadow: var(--shadow-neu-inset); }
+@utility neu-inset-sm { box-shadow: var(--shadow-neu-inset-sm); }
+
+/* En modo de alto contraste de Windows las sombras desaparecen: se dibuja un borde real */
+@media (forced-colors: active) {
+  .neu-raised, .neu-raised-sm, .neu-raised-xs, .neu-inset, .neu-inset-sm {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Un contenedor con scroll propio debe ser también el "bloque contenedor" de lo que se posiciona
+   dentro (por ejemplo, el texto .sr-only de una tabla); si no, ese texto escapa del recorte,
+   queda a la derecha y la página entera gana un scroll horizontal. */
+.overflow-x-auto,
+.overflow-auto {
+  position: relative;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* Marca del sistema (components/brand/BrandMark.tsx).
+   Si cambias este bloque, regenera también la pantalla inicial de index.html (usa las mismas reglas). */
+.brand-mark__wheel,
+.brand-mark__body {
+  transform-box: view-box;
+}
+.brand-mark__body {
+  transform-origin: 120px 66px;
+}
+.brand-mark--draw .brand-mark__body {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mark-draw 1.4s var(--ease-standard) 0.15s forwards;
+}
+.brand-mark--draw .brand-mark__body > :not(:first-child),
+.brand-mark--draw .brand-mark__wheel,
+.brand-mark--draw .brand-mark__speed,
+.brand-mark--draw .brand-mark__streaks,
+.brand-mark--draw .brand-mark__ground {
+  opacity: 0;
+  animation: fade-in 0.6s ease-out 1s forwards;
+}
+/* En movimiento: el suelo corre a tres velocidades (profundidad), las estelas se desvanecen
+   hacia atrás, y las ruedas giran. */
+.brand-mark--spin .brand-mark__wheel {
+  animation: mark-wheel 0.7s linear infinite;
+}
+.brand-mark--spin .brand-mark__road-a { animation: mark-road-a 0.55s linear infinite; }
+.brand-mark--spin .brand-mark__road-b { animation: mark-road-b 0.4s linear infinite; }
+.brand-mark--spin .brand-mark__road-c { animation: mark-road-c 0.22s linear infinite; }
+.brand-mark--spin .brand-mark__streak {
+  animation: mark-streak 0.8s linear infinite;
+  animation-delay: calc(var(--i, 0) * -0.17s);
+}
+.brand-mark--spin .brand-mark__speed {
+  animation: mark-speed 0.7s ease-in-out infinite;
+}
+.brand-mark--spin .brand-mark__body {
+  animation: mark-bounce 0.45s ease-in-out infinite;
+}
+/* En el logo del menú, las ruedas giran al pasar el mouse o el foco */
+.group:hover .brand-mark__wheel,
+.group:focus-visible .brand-mark__wheel {
+  animation: mark-wheel 0.8s linear infinite;
+}
+
+@keyframes mark-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes mark-wheel {
+  to { transform: rotate(360deg); }
+}
+@keyframes mark-road-a {
+  to { stroke-dashoffset: -18; }
+}
+@keyframes mark-road-b {
+  to { stroke-dashoffset: -40; }
+}
+@keyframes mark-road-c {
+  to { stroke-dashoffset: -11; }
+}
+@keyframes mark-streak {
+  0% { transform: translateX(8px); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateX(-30px); opacity: 0; }
+}
+@keyframes mark-speed {
+  0%, 100% { transform: translateX(0); opacity: 1; }
+  50% { transform: translateX(-5px); opacity: 0.45; }
+}
+@keyframes mark-bounce {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-0.9px) rotate(-0.25deg); }
+  60% { transform: translateY(0.2px) rotate(0.15deg); }
+}
+
 .skeleton {
-  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-border) 50%, var(--color-surface-muted) 75%);
+  background: linear-gradient(
+    90deg,
+    var(--color-border) 25%,
+    color-mix(in srgb, var(--color-border) 55%, var(--color-surface)) 50%,
+    var(--color-border) 75%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }

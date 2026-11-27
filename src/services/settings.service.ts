@@ -16,6 +16,8 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   proximityRadiusMeters: 300,
   angleToleranceDeg: 25,
   defaultModelKey: DEFAULT_MODEL_KEY,
+  misplacedDwellMinutes: 3,
+  autoConfirmMap: true,
 }
 
 export const settingsService = {

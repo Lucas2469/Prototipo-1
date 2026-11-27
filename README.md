@@ -92,19 +92,19 @@ interfaz.
 
 ## Conectar una cámara
 
-**Cámaras → Agregar cámara** abre un asistente que cubre las formas reales de conectar algo:
+**Cámaras → Agregar cámara** abre un asistente para cámaras IP de seguridad y grabadores DVR/NVR de
+la red local (la webcam y el celular no se admiten como cámara). Guía: `docs/GUIA-CONEXION-CAMARAS.md`;
+requisitos: `docs/REQUISITOS-CAMARAS.md`.
 
 | Tipo | Ejemplo | Se prueba en el navegador |
 | --- | --- | --- |
-| Webcam o cámara USB | `device:0` | sí, con vista previa |
-| Teléfono (IP Webcam, DroidCam) | `http://192.168.1.35:8080/video` | sí |
 | Cámara IP HTTP/MJPEG | `http://192.168.1.50/mjpg/video.mjpg` | sí |
 | Cámara o DVR por RTSP | `rtsp://192.168.1.50:554/Streaming/Channels/101` | no: solo `detect.py` |
 | Video grabado | `parking_test.mp4` | no: solo `detect.py` |
 
-El asistente prueba la conexión antes de guardar y entrega el comando de `detect.py` ya armado. La
-contraseña del flujo no se guarda en la base de datos: el comando lleva un marcador para escribirla
-al ejecutarlo.
+El asistente prueba la conexión de verdad antes de guardar y entrega el comando de `detect.py` ya
+armado. La contraseña no se guarda en la base de datos ni va en el comando: queda cifrada solo en la PC
+del estacionamiento (`%LOCALAPPDATA%\EstacionamientoInteligente\camaras.local.json`) y el detector la lee con `--camera-id`.
 
 ## Detección de ocupación
 
@@ -119,7 +119,7 @@ respaldo.
 
 ```bash
 cd vision
-python detect.py --source 0 --lane-id lane-001 --camera-id cam-001 --display
+python detect.py --source "rtsp://192.168.1.64/Streaming/Channels/101" --lane-id lane-001 --camera-id cam-001 --display
 ```
 
 La lógica de asignación vehículo↔espacio está en `src/core/vision.ts` (TypeScript, con pruebas) y
@@ -151,3 +151,9 @@ Python, sin instalar dependencias.
 
 - `docs/MANUAL-TECNICO.md` — manual técnico actualizado (reemplaza al .docx de septiembre).
 - `vision/README.md` — instalación y uso del detector de Python.
+- `docs/DIAGNOSTICO-TECNICO.md` — diagnóstico del sistema y plan por fases.
+- `docs/GUIA-CONEXION-CAMARAS.md` y `docs/REQUISITOS-CAMARAS.md` — conectar cámaras IP y qué cámaras sirven.
+- `docs/PLAN-PRUEBAS.md` — plan de pruebas en un estacionamiento real (10 escenarios, criterios de aceptación).
+- `docs/GUIA-EVALUACION.md` — cómo etiquetar fotogramas y medir precisión/recall con `evaluate.py`.
+- `docs/GUIA-PROBLEMAS.md` — solución de problemas para quien opera el estacionamiento.
+- `docs/MARCO-LEGAL.md` y `docs/AUDITORIA-SEGURIDAD.md` — privacidad, consentimiento y auditoría de credenciales.

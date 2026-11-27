@@ -14,7 +14,7 @@ import { PageHeader } from '../components/layout/Header'
 import { ParkingMap } from '../components/map/ParkingMap'
 import { ParkingSpaceGrid, ParkingSpaceLegend } from '../components/parking/ParkingSpace'
 import { Alert } from '../components/ui/Alert'
-import { Button } from '../components/ui/Button'
+import { Button, ButtonLink } from '../components/ui/Button'
 import { Card, CardHeader } from '../components/ui/Card'
 import { ErrorState } from '../components/ui/EmptyState'
 import { CameraStatusBadge, LaneStatusBadge } from '../components/ui/StatusBadge'
@@ -22,7 +22,8 @@ import { NO_PAYMENT_NOTICE } from '../config/app'
 import { isLaneOpen, laneOccupancyRate } from '../core/occupancy'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { useCameras, useLaneSpaces, useLanes } from '../hooks/useLiveData'
+import { useCameras, useLaneSpaces, useLanesState } from '../hooks/useLiveData'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 import { usersService } from '../services/users.service'
 import { cn, formatCurrency, formatPercent, formatRelative } from '../utils/cn'
 
@@ -30,7 +31,7 @@ export function LaneDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user, refreshUser } = useAuth()
   const { toast } = useToast()
-  const lanes = useLanes()
+  const { lanes, loading } = useLanesState()
   const spaces = useLaneSpaces(id)
   const cameras = useCameras()
   const [following, setFollowing] = useState(false)
@@ -40,7 +41,9 @@ export function LaneDetailPage() {
   const isAdmin = user?.role === 'admin_carril' || user?.role === 'admin_sistema'
   const isFollowed = (user?.followedLaneIds ?? []).includes(id ?? '')
 
-  if (lanes.length > 0 && !lane) {
+  if (loading) return <ListPageSkeleton label="Cargando carril" rows={3} />
+
+  if (!lane) {
     return (
       <ErrorState
         title="Carril no encontrado"
@@ -50,11 +53,12 @@ export function LaneDetailPage() {
     )
   }
 
-  if (!lane) return null
 
   const rate = laneOccupancyRate(lane)
   const open = isLaneOpen(lane.schedules, new Date())
-  const mapped = spaces.filter((s) => s.roi).length
+  const mapped = spaces.filter((s) => s.roi || (s.polygon?.length ?? 0) >= 3 || Object.keys(s.views ?? {}).length > 0).length
+  // Cajones agrupados por zona (si se definieron zonas)
+  const zones = [...new Set(spaces.map((s) => s.zone?.trim() || ''))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
   const manualSpaces = spaces.filter((s) => s.source === 'manual').length
 
   const toggleFollow = async () => {
@@ -93,12 +97,10 @@ export function LaneDetailPage() {
                 {isFollowed ? 'Siguiendo' : 'Seguir'}
               </Button>
             )}
-            <Link to="/map">
-              <Button>
+            <ButtonLink to="/map">
                 <Navigation className="h-4 w-4" />
                 Cómo llegar
-              </Button>
-            </Link>
+              </ButtonLink>
             {isAdmin && (
               <Link to={`/contingency?lane=${lane.id}`}>
                 <Button variant="outline">
@@ -130,10 +132,21 @@ export function LaneDetailPage() {
                   ? 'Estado registrado manualmente por el administrador.'
                   : mapped > 0
                     ? `Detección por espacio: ${mapped} de ${spaces.length} cajones mapeados.`
-                    : 'Sin mapeo geométrico: el detector usa conteo simple de vehículos.'
+                    : 'Sin cajones mapeados: la detección no cambia el estado de los cajones hasta que se mapeen.'
               }
             />
-            <ParkingSpaceGrid spaces={spaces} />
+            {zones.length > 1 ? (
+              <div className="space-y-4">
+                {zones.map((zone) => (
+                  <div key={zone || 'sin-zona'}>
+                    <p className="text-xs font-semibold text-text-secondary mb-2">{zone || 'Sin zona'}</p>
+                    <ParkingSpaceGrid spaces={spaces.filter((s) => (s.zone?.trim() || '') === zone)} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <ParkingSpaceGrid spaces={spaces} />
+            )}
             <div className="mt-4 pt-4 border-t border-border">
               <ParkingSpaceLegend />
             </div>
@@ -193,36 +206,36 @@ export function LaneDetailPage() {
 
           <Card>
             <CardHeader title="Información" />
-            <dl className="space-y-3 text-sm">
-              <div className="flex items-start gap-2">
+            <ul className="space-y-3 text-sm">
+              <li className="flex items-start gap-2">
                 <MapPin className="h-4 w-4 text-text-secondary mt-0.5 shrink-0" />
                 <div>
-                  <dt className="text-text-secondary">Ubicación</dt>
-                  <dd className="font-medium text-ink">{lane.address}</dd>
+                  <p className="text-text-secondary">Ubicación</p>
+                  <p className="font-medium text-ink">{lane.address}</p>
                 </div>
-              </div>
-              <div className="flex items-start gap-2">
+              </li>
+              <li className="flex items-start gap-2">
                 <DollarSign className="h-4 w-4 text-text-secondary mt-0.5 shrink-0" />
                 <div>
-                  <dt className="text-text-secondary">Tarifa</dt>
-                  <dd className="font-medium text-ink">{formatCurrency(lane.ratePerHour, lane.currency)}/hora</dd>
+                  <p className="text-text-secondary">Tarifa</p>
+                  <p className="font-medium text-ink">{formatCurrency(lane.ratePerHour, lane.currency)}/hora</p>
                 </div>
-              </div>
-              <div className="flex items-start gap-2">
+              </li>
+              <li className="flex items-start gap-2">
                 <Clock className="h-4 w-4 text-text-secondary mt-0.5 shrink-0" />
                 <div>
-                  <dt className="text-text-secondary">
+                  <p className="text-text-secondary">
                     Horarios · {open ? 'abierto ahora' : 'fuera de horario'}
-                  </dt>
+                  </p>
                   {lane.schedules.map((schedule) => (
-                    <dd key={`${schedule.day}-${schedule.open}`} className="font-medium text-ink">
+                    <p key={`${schedule.day}-${schedule.open}`} className="font-medium text-ink">
                       {schedule.day}: {schedule.open} – {schedule.close}
-                    </dd>
+                    </p>
                   ))}
                 </div>
-              </div>
-            </dl>
-            <p className="text-[11px] text-text-secondary mt-4 pt-3 border-t border-border">
+              </li>
+            </ul>
+            <p className="text-xs text-text-secondary mt-4 pt-3 border-t border-border">
               {NO_PAYMENT_NOTICE}
             </p>
           </Card>

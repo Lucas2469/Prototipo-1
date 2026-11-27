@@ -11,7 +11,8 @@ import { Select } from '../components/ui/Select'
 import { DAY_OPTIONS, isLaneOpen } from '../core/occupancy'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { useScopedLanes } from '../hooks/useLiveData'
+import { useScopedLanesState } from '../hooks/useLiveData'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 import { lanesService } from '../services/lanes.service'
 import type { LaneSchedule } from '../types'
 
@@ -31,18 +32,21 @@ export function ScheduleEditor({
         <div key={index} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
           <Select
             label={index === 0 ? 'Días' : undefined}
+            aria-label={`Días de la franja ${index + 1}`}
             value={schedule.day}
             onChange={(e) => update(index, { day: e.target.value })}
             options={[...new Set([...DAY_OPTIONS, schedule.day])].map((day) => ({ value: day, label: day }))}
           />
           <Input
             label={index === 0 ? 'Apertura' : undefined}
+            aria-label={`Apertura de la franja ${index + 1}`}
             type="time"
             value={schedule.open}
             onChange={(e) => update(index, { open: e.target.value })}
           />
           <Input
             label={index === 0 ? 'Cierre' : undefined}
+            aria-label={`Cierre de la franja ${index + 1}`}
             type="time"
             value={schedule.close}
             onChange={(e) => update(index, { close: e.target.value })}
@@ -53,7 +57,7 @@ export function ScheduleEditor({
             disabled={schedules.length === 1}
             onClick={() => onChange(schedules.filter((_, i) => i !== index))}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
           </IconButton>
         </div>
       ))}
@@ -74,7 +78,7 @@ export function ScheduleEditor({
 export function SchedulesPage() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const lanes = useScopedLanes()
+  const { lanes, loading } = useScopedLanesState()
   const [drafts, setDrafts] = useState<Record<string, LaneSchedule[]>>({})
   const [saving, setSaving] = useState<string | null>(null)
 
@@ -92,6 +96,8 @@ export function SchedulesPage() {
       setSaving(null)
     }
   }
+
+  if (loading) return <ListPageSkeleton label="Cargando horarios" />
 
   if (lanes.length === 0) {
     return (
@@ -125,7 +131,7 @@ export function SchedulesPage() {
                     <Clock className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-ink">{lane.name}</h3>
+                    <h2 className="font-semibold text-ink">{lane.name}</h2>
                     <p className="text-xs text-text-secondary">
                       {lane.schedules.length} franja(s) horaria(s)
                     </p>

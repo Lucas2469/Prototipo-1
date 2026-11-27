@@ -29,7 +29,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-surface px-4">
+        <div className="min-h-dvh flex items-center justify-center bg-surface px-4">
           <div className="max-w-md text-center space-y-3">
             <h1 className="text-lg font-semibold text-ink">Ocurrió un problema al mostrar esta pantalla</h1>
             <p className="text-sm text-text-secondary">
@@ -41,7 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 this.setState({ error: null })
                 window.location.reload()
               }}
-              className="inline-flex items-center justify-center rounded-lg bg-primary text-white px-4 py-2 text-sm font-medium hover:bg-primary-dark transition-colors"
+              className="inline-flex items-center justify-center rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-medium hover:bg-primary-dark transition-colors"
             >
               Recargar
             </button>

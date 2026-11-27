@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle, Clock, Eye } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
 import { Badge } from '../components/ui/Badge'
-import { Button } from '../components/ui/Button'
+import { Button, ButtonLink } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Tabs } from '../components/ui/Tabs'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { useAlerts, useScopedLanes } from '../hooks/useLiveData'
+import { useAlertsState, useScopedLanesState } from '../hooks/useLiveData'
 import { notificationsService } from '../services/notifications.service'
 import type { AlertSeverity, AlertStatus } from '../types'
 import { cn, formatDate } from '../utils/cn'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 
 const SEVERITY: Record<AlertSeverity, { label: string; variant: 'danger' | 'warning' | 'neutral' }> = {
   critical: { label: 'Crítica', variant: 'danger' },
@@ -28,8 +28,8 @@ const STATUS: Record<AlertStatus, { label: string; icon: typeof Clock }> = {
 export function AlertsPage() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const alerts = useAlerts()
-  const lanes = useScopedLanes()
+  const { alerts, loading: alertsLoading } = useAlertsState()
+  const { lanes, loading: lanesLoading } = useScopedLanesState()
   const [tab, setTab] = useState('pending')
 
   const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
@@ -57,6 +57,8 @@ export function AlertsPage() {
       toast(error instanceof Error ? error.message : 'No se pudo actualizar la alerta.', 'error')
     }
   }
+
+  if (alertsLoading || lanesLoading) return <ListPageSkeleton />
 
   return (
     <div className="animate-fade-in">
@@ -98,7 +100,7 @@ export function AlertsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <h3 className="font-semibold text-ink text-sm">{alert.title}</h3>
+                    <h2 className="font-semibold text-ink text-sm">{alert.title}</h2>
                     <Badge variant={severity.variant}>{severity.label}</Badge>
                   </div>
                   <p className="text-sm text-text-secondary">{alert.message}</p>
@@ -113,9 +115,7 @@ export function AlertsPage() {
                 </div>
                 <div className="flex gap-2 shrink-0">
                   {alert.link && (
-                    <Link to={alert.link}>
-                      <Button size="sm" variant="ghost">Ver</Button>
-                    </Link>
+                    <ButtonLink to={alert.link} size="sm" variant="ghost">Ver</ButtonLink>
                   )}
                   {alert.status === 'pending' && (
                     <Button size="sm" variant="outline" onClick={() => setStatus(alert.id, 'acknowledged')}>

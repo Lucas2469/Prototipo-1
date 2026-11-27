@@ -48,7 +48,7 @@ function Range({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full mt-2 accent-[#00799f]"
+        className="w-full mt-2 accent-primary"
         aria-label={label}
       />
       {hint && <p className="text-xs text-text-secondary">{hint}</p>}
@@ -136,6 +136,16 @@ export function SettingsPage() {
             onChange={(v) => set('angleToleranceDeg', v)}
           />
           <Input
+            label="Minutos quieto antes de reportar «mal estacionado»"
+            type="number"
+            min={0.5}
+            max={60}
+            step={0.5}
+            value={draft.misplacedDwellMinutes ?? 3}
+            onChange={(e) => set('misplacedDwellMinutes', Math.max(0.5, Number(e.target.value) || 3))}
+            hint="Un auto que entra o sale se mueve; solo el que se queda quieto y mal puesto durante este tiempo se reporta."
+          />
+          <Input
             label="Intervalo de actualización (segundos)"
             type="number"
             min={5}
@@ -147,7 +157,7 @@ export function SettingsPage() {
           <Select
             label="Modelo sugerido para cámaras nuevas"
             value={draft.defaultModelKey}
-            options={modelsFor('python').map((model) => ({ value: model.key, label: model.label }))}
+            options={modelsFor('python', draft.defaultModelKey).map((model) => ({ value: model.key, label: model.label }))}
             onChange={(e) => set('defaultModelKey', e.target.value)}
             hint={getModel(draft.defaultModelKey).description}
           />
@@ -173,6 +183,12 @@ export function SettingsPage() {
           description="Permite que los administradores actualicen espacios a mano."
           checked={draft.contingencyModeEnabled}
           onChange={(v) => set('contingencyModeEnabled', v)}
+        />
+        <Toggle
+          label="Confirmar la maqueta automáticamente"
+          description="Si el barrido de la cámara o del video termina completo y limpio, la maqueta se confirma sola y el sistema pasa a vigilar eventos. Apágalo para revisarla antes."
+          checked={draft.autoConfirmMap !== false}
+          onChange={(v) => set('autoConfirmMap', v)}
         />
         <div className="mt-3 space-y-5">
           <Range

@@ -29,10 +29,10 @@ servicios usan un almacén local para poder desarrollar y demostrar sin backend.
    ├── React app (Vite dev server, puerto 5173)
    │      ├── Firebase Auth SDK  ──► Authentication
    │      └── Firestore SDK      ──► Firestore (10 colecciones, ver sección 6)
-   └── TensorFlow.js (coco-ssd) para detectar desde webcam o cámara IP
+   └── YOLO26 en el navegador (ONNX Runtime Web) para detectar desde una cámara IP o un video de prueba
 
 [PC del usuario, proceso aparte]
-   vision/detect.py (YOLOv8 + OpenCV)
+   vision/detect.py (YOLO26 + OpenCV)
         └── firebase-admin ──► Firestore (mismas colecciones)
 ```
 
@@ -196,8 +196,8 @@ cd vision
 python -m venv venv && venv\Scripts\activate
 pip install -r requirements.txt
 # colocar vision/serviceAccountKey.json
-python detect.py --source 0 --lane-id lane-001 --camera-id cam-001 --display
-python detect.py --source 0 --lane-id lane-001 --model yolov8n-obb --angle-tolerance 25
+python detect.py --source "rtsp://192.168.1.64/Streaming/Channels/101" --lane-id lane-001 --camera-id cam-001 --display
+python detect.py --source parking_test.mp4 --lane-id lane-001 --model yolo26n-obb --angle-tolerance 25
 python test_geometry.py            # pruebas de la geometría, sin cámara ni base
 ```
 
@@ -212,15 +212,14 @@ ruedas para 3.13/3.14, así que `pip install -r requirements.txt` falla en versi
 
 ## 9. Conexión de cámaras, mapeo y detección desde el navegador
 
-- **Agregar cámara** (`/cameras`): asistente de tres pasos. Se elige cómo se conecta (webcam o
-  cámara USB, teléfono con IP Webcam, cámara IP HTTP/MJPEG, DVR por RTSP, o un video grabado), se
-  **prueba la conexión de verdad** —con vista previa del video y medición de respuesta— y recién
-  entonces se registra, eligiendo carril y modelo. El asistente entrega el comando de `detect.py`
-  ya armado para esa cámara.
-  - La contraseña del flujo **no se guarda en la base de datos**: se almacena el usuario y una
-    marca, y el comando muestra el marcador `CONTRASEÑA` para que la escriba quien lo ejecuta.
-  - RTSP y los archivos de video no los abre ningún navegador: el asistente lo dice y esas cámaras
-    se confirman al correr el detector.
+- **Agregar cámara** (`/cameras`): asistente de cuatro pasos solo para **cámaras IP / DVR / NVR**
+  de la red local (o un video de prueba). Busca la cámara en la red o se elige la marca y se escribe
+  la IP; el asistente local (`vision/agent.py` → `POST /probe`) **abre el video de verdad**, prueba
+  las rutas conocidas de la marca e informa resolución y FPS. Sin prueba exitosa no se puede guardar.
+  Guía: `docs/GUIA-CONEXION-CAMARAS.md`; requisitos: `docs/REQUISITOS-CAMARAS.md`.
+  - La contraseña **no se guarda en la base de datos ni va en el comando**: el asistente la guarda
+    cifrada (DPAPI de Windows) en `%LOCALAPPDATA%\EstacionamientoInteligente\camaras.local.json` de la PC y `detect.py --camera-id` la lee.
+  - La webcam del equipo y el celular como cámara **se retiraron** (web, app móvil y asistente).
 - **Mapeo** (`/cameras/:id`): editor donde se arrastra la región de cada espacio sobre el encuadre;
   se puede usar la cámara del equipo como fondo de referencia, girar el cajón cuando el modelo es
   orientado, cambiar el modelo de esa cámara y exportar el JSON de configuración para `detect.py`.
@@ -288,7 +287,7 @@ npm run build                     # tipos + producción
 node scripts/seedFirestore.cjs    # sembrar datos (una vez)
 firebase deploy --only firestore:rules
 cd vision && python detect.py --list-models
-cd vision && python detect.py --source 0 --lane-id lane-001 --camera-id cam-001 --display
+cd vision && python detect.py --source "rtsp://192.168.1.64/Streaming/Channels/101" --lane-id lane-001 --camera-id cam-001 --display
 cd vision && python test_geometry.py   # pruebas del detector, sin instalar nada
 ```
 
@@ -298,6 +297,10 @@ Apartado pedido expresamente: qué se agregó después del manual anterior, para
 en la documentación del proyecto.
 
 ### 14.1 Conectar cámaras desde la aplicación
+
+> **Histórico.** Esta sección describe una versión anterior. Hoy no existen las opciones de webcam ni
+> de teléfono, la contraseña ya no se escribe en el comando y el modelo orientado es `yolo26n-obb`.
+> Ver la sección 9 y `docs/GUIA-CONEXION-CAMARAS.md`.
 
 Antes había un formulario que solo pedía nombre, carril y una URL escrita a mano: no verificaba
 nada y solo aceptaba `rtsp://` o `http://`. Ahora hay un **asistente de alta de cámaras** en tres
@@ -356,8 +359,8 @@ Sigue siendo **informativo**, como dice el límite del perfil de grado: no gener
 - `settings/system` tiene dos campos nuevos: `angleToleranceDeg` y `defaultModelKey`.
 - `spaces.roi` acepta `angle`; `misplacedReports` acepta `angleDeltaDeg`.
 - `cameras` guarda `connectionType`, `modelKey`, `username`, `requiresPassword` y `deviceLabel`.
-- El flujo de una cámara local se guarda como `device:N` (N = índice de la webcam). Se sigue
-  aceptando el valor antiguo `device`, que equivale a `device:0`.
+- (Histórico) El flujo de una webcam se guardaba como `device:N`. Hoy esas cámaras se muestran como
+  «Fuente retirada» y el registro rechaza ese valor.
 - Corregido: en modo demostración, volver a registrar la cámara del navegador duplicaba la ficha en
   la lista en vez de reemplazarla.
 

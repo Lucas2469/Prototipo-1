@@ -14,8 +14,10 @@ import {
   laneOccupancyRate,
   occupancyRate,
 } from '../core/occupancy'
-import { useAllSpaces, useCameras, useOccupancyHistory, useScopedLanes } from '../hooks/useLiveData'
+import { useOccupancyHistory, useScopedLanesState, useAllSpacesState, useCamerasState } from '../hooks/useLiveData'
 import { cn, formatDate } from '../utils/cn'
+import { TOOLTIP_PROPS } from '../config/chartTheme'
+import { ChartsPageSkeleton } from '../components/ui/PageSkeletons'
 
 const BAR_COLORS = {
   high: 'bg-primary',
@@ -25,10 +27,10 @@ const BAR_COLORS = {
 }
 
 export function OccupancyPage() {
-  const lanes = useScopedLanes()
-  const spaces = useAllSpaces()
-  const cameras = useCameras()
-  const { samples } = useOccupancyHistory(2)
+  const { lanes, loading: lanesLoading } = useScopedLanesState()
+  const { spaces, loading: spacesLoading } = useAllSpacesState()
+  const { cameras, loading: camerasLoading } = useCamerasState()
+  const { samples, loading: historyLoading } = useOccupancyHistory(2)
 
   const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
   const scopedSpaces = useMemo(
@@ -46,6 +48,8 @@ export function OccupancyPage() {
     return demandByHour(filterSamples(samples, laneIds, 1).filter((s) => new Date(s.hourStart) >= start))
   }, [samples, laneIds])
 
+  if (lanesLoading || spacesLoading || camerasLoading || historyLoading) return <ChartsPageSkeleton />
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -59,12 +63,12 @@ export function OccupancyPage() {
           value={`${occupancyRate(occupied, available + occupied)}%`}
           icon={<TrendingUp className="h-5 w-5" />}
         />
-        <StatCard title="Espacios disponibles" value={available} accent="primary" icon={<Car className="h-5 w-5" />} />
+        <StatCard title="Espacios disponibles" value={available} accent="success" icon={<Car className="h-5 w-5" />} />
         <StatCard title="Carriles monitoreados" value={lanes.length} icon={<ParkingCircle className="h-5 w-5" />} />
         <StatCard
           title="Espacios sin información"
           value={unknown < 0 ? 0 : unknown}
-          accent={unknown > 0 ? 'danger' : 'neutral'}
+          accent={unknown > 0 ? 'warning' : 'neutral'}
           icon={<Camera className="h-5 w-5" />}
         />
       </div>
@@ -138,15 +142,7 @@ export function OccupancyPage() {
                 unit="%"
                 domain={[0, 100]}
               />
-              <Tooltip
-                contentStyle={{
-                  borderRadius: '8px',
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-surface)',
-                  color: 'var(--color-ink)',
-                  fontSize: '13px',
-                }}
-              />
+              <Tooltip {...TOOLTIP_PROPS} />
               <Area
                 type="monotone"
                 dataKey="occupancy"

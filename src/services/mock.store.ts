@@ -109,11 +109,11 @@ function seed(): MockCollections {
     })),
     cameras: MOCK_CAMERAS.map((c) => ({
       ...c,
-      streamUrl: c.status === 'offline' ? 'rtsp://10.20.0.13:554/stream1' : 'device:0',
-      connectionType: (c.status === 'offline' ? 'rtsp' : 'device') as 'rtsp' | 'device',
+      streamUrl: c.status === 'offline' ? 'rtsp://10.20.0.13:554/stream1' : 'rtsp://192.168.1.64/Streaming/Channels/101',
+      connectionType: 'rtsp' as const,
       resolution: '1280x720',
-      model: 'YOLOv8n · vehículos (rápido)',
-      modelKey: 'yolov8n',
+      model: 'YOLO26n · vehículos (rápido, recomendado)',
+      modelKey: 'yolo26n',
       source: 'python' as const,
       diagnostics: {
         fps: c.status === 'online' ? 12.4 : 0,
@@ -134,7 +134,7 @@ function seed(): MockCollections {
       overlapThreshold: 0.35,
       proximityRadiusMeters: 300,
       angleToleranceDeg: 25,
-      defaultModelKey: 'yolov8n',
+      defaultModelKey: 'yolo26n',
     },
   }
 }

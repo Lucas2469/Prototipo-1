@@ -15,6 +15,7 @@ interface AuthContextValue {
   user: AppUser | null
   loading: boolean
   login: (email: string, password: string) => Promise<AppUser>
+  loginWithGoogle: () => Promise<AppUser>
   register: (input: RegistrationInput) => Promise<AppUser>
   logout: () => Promise<void>
   /** Vuelve a leer el perfil desde la base (tras editar datos o cambiar el rol) */
@@ -41,6 +42,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return appUser
   }, [])
 
+  const loginWithGoogle = useCallback(async () => {
+    const appUser = await authService.loginWithGoogle()
+    setUser(appUser)
+    return appUser
+  }, [])
+
   const register = useCallback(async (input: RegistrationInput) => {
     const appUser = await authService.register(input)
     setUser(appUser)
@@ -59,8 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refreshUser }),
-    [user, loading, login, register, logout, refreshUser],
+    () => ({ user, loading, login, loginWithGoogle, register, logout, refreshUser }),
+    [user, loading, login, loginWithGoogle, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

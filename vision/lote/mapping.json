@@ -1,0 +1,313 @@
+{
+  "status": "proposed",
+  "method": "lines+vehicles",
+  "imageSize": {
+    "width": 2087,
+    "height": 785
+  },
+  "coordinateSystem": "mosaic-pixels-normalized",
+  "angleDeg": 171.12,
+  "pitchPx": 113.0,
+  "spaces": [
+    {
+      "polygon": [
+        {
+          "x": 0.57857,
+          "y": 0.15078
+        },
+        {
+          "x": 0.46382,
+          "y": 0.19842
+        },
+        {
+          "x": 0.45546,
+          "y": 0.05616
+        },
+        {
+          "x": 0.57021,
+          "y": 0.00852
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 0,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.6058,
+          "y": 0.61441
+        },
+        {
+          "x": 0.49105,
+          "y": 0.66205
+        },
+        {
+          "x": 0.4827,
+          "y": 0.51979
+        },
+        {
+          "x": 0.59744,
+          "y": 0.47215
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 0,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.85848,
+          "y": 0.16293
+        },
+        {
+          "x": 0.76216,
+          "y": 0.20292
+        },
+        {
+          "x": 0.75234,
+          "y": 0.03581
+        },
+        {
+          "x": 0.84866,
+          "y": -0.00418
+        }
+      ],
+      "confidence": 0.54,
+      "source": "extrapolated",
+      "row": 0,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.11434,
+          "y": 0.22991
+        },
+        {
+          "x": -0.0004,
+          "y": 0.27755
+        },
+        {
+          "x": -0.00876,
+          "y": 0.1353
+        },
+        {
+          "x": 0.10599,
+          "y": 0.08765
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 1,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.13247,
+          "y": 0.53848
+        },
+        {
+          "x": 0.01772,
+          "y": 0.58612
+        },
+        {
+          "x": 0.00936,
+          "y": 0.44387
+        },
+        {
+          "x": 0.12411,
+          "y": 0.39623
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 1,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.44064,
+          "y": 0.10968
+        },
+        {
+          "x": 0.3259,
+          "y": 0.15733
+        },
+        {
+          "x": 0.31754,
+          "y": 0.01507
+        },
+        {
+          "x": 0.43229,
+          "y": -0.03257
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 2,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.46676,
+          "y": 0.55419
+        },
+        {
+          "x": 0.35201,
+          "y": 0.60183
+        },
+        {
+          "x": 0.34365,
+          "y": 0.45958
+        },
+        {
+          "x": 0.4584,
+          "y": 0.41193
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 2,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.47576,
+          "y": 0.70743
+        },
+        {
+          "x": 0.36101,
+          "y": 0.75507
+        },
+        {
+          "x": 0.35265,
+          "y": 0.61281
+        },
+        {
+          "x": 0.4674,
+          "y": 0.56517
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 2,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.4848,
+          "y": 0.86134
+        },
+        {
+          "x": 0.37005,
+          "y": 0.90898
+        },
+        {
+          "x": 0.36169,
+          "y": 0.76673
+        },
+        {
+          "x": 0.47644,
+          "y": 0.71908
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 2,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.10467,
+          "y": 0.74156
+        },
+        {
+          "x": 0.00835,
+          "y": 0.78155
+        },
+        {
+          "x": -0.00226,
+          "y": 0.60085
+        },
+        {
+          "x": 0.09405,
+          "y": 0.56086
+        }
+      ],
+      "confidence": 0.9,
+      "source": "lines",
+      "row": 3,
+      "needsReview": false
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.90712,
+          "y": 0.272
+        },
+        {
+          "x": 0.79237,
+          "y": 0.31964
+        },
+        {
+          "x": 0.78402,
+          "y": 0.17739
+        },
+        {
+          "x": 0.89877,
+          "y": 0.12974
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 3,
+      "needsReview": true
+    },
+    {
+      "polygon": [
+        {
+          "x": 0.93885,
+          "y": 0.8121
+        },
+        {
+          "x": 0.8241,
+          "y": 0.85975
+        },
+        {
+          "x": 0.81574,
+          "y": 0.71749
+        },
+        {
+          "x": 0.93049,
+          "y": 0.66985
+        }
+      ],
+      "confidence": 0.7,
+      "source": "vehicles",
+      "row": 3,
+      "needsReview": true
+    }
+  ],
+  "stats": {
+    "segments": 173,
+    "fromLines": 1,
+    "fromVehicles": 10,
+    "extrapolated": 1,
+    "rows": 4,
+    "meanConfidence": 0.703,
+    "needsReview": 11
+  },
+  "warnings": [
+    "Coordenadas del MOSAICO, no de una cámara: no usar con push_mapping.py."
+  ]
+}

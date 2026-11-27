@@ -1,6 +1,6 @@
 import { cn } from '../../utils/cn'
 
-type BadgeVariant = 'default' | 'primary' | 'success' | 'danger' | 'warning' | 'neutral'
+type BadgeVariant = 'default' | 'primary' | 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
 interface BadgeProps {
   children: React.ReactNode
@@ -10,10 +10,11 @@ interface BadgeProps {
 
 const variants: Record<BadgeVariant, string> = {
   default: 'bg-surface-muted text-ink',
-  primary: 'bg-primary/10 text-primary',
-  success: 'bg-primary/10 text-primary',
+  primary: 'bg-primary/10 text-primary-dark',
+  success: 'bg-success/10 text-success',
   danger: 'bg-danger/10 text-danger',
-  warning: 'bg-black/5 text-ink border border-black/10',
+  warning: 'bg-warning/12 text-warning',
+  info: 'bg-info/10 text-info',
   neutral: 'bg-surface-muted text-text-secondary',
 }
 

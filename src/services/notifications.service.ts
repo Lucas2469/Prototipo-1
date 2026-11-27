@@ -12,6 +12,7 @@ import {
   orderBy,
   query,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 import type { AppNotification, AppUser, SystemAlert } from '../types'
@@ -57,18 +58,42 @@ export function notificationsForUser(
 }
 
 export const notificationsService = {
-  subscribe(callback: (notifications: AppNotification[]) => void): () => void {
+  /**
+   * Escucha solo los avisos del usuario (los suyos y, si es administrador, los dirigidos a
+   * administradores): las reglas de Firestore no permiten leer los de otras personas.
+   */
+  subscribe(
+    callback: (notifications: AppNotification[]) => void,
+    viewer?: Pick<AppUser, 'uid' | 'role'>,
+  ): () => void {
     if (USE_MOCK) {
       const emit = () => callback([...mockStore.get('notifications')])
       emit()
       return mockStore.subscribe('notifications', emit)
     }
+    if (!viewer) {
+      callback([])
+      return () => {}
+    }
     const database = requireDb()
-    return onSnapshot(
-      query(collection(database, COLLECTIONS.notifications), orderBy('createdAt', 'desc')),
-      (snap) => callback(snap.docs.map((d) => ({ ...(d.data() as AppNotification), id: d.id }))),
-      (error) => console.error('Error al escuchar notificaciones:', error),
-    )
+    const col = collection(database, COLLECTIONS.notifications)
+    const buckets = new Map<string, AppNotification[]>()
+    const emit = () =>
+      callback([...buckets.values()].flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+    const listen = (key: string, q: ReturnType<typeof query>) =>
+      onSnapshot(
+        q,
+        (snap) => {
+          buckets.set(key, snap.docs.map((d) => ({ ...(d.data() as AppNotification), id: d.id })))
+          emit()
+        },
+        (error) => console.error('Error al escuchar notificaciones:', error),
+      )
+    const unsubscribes = [listen('own', query(col, where('userId', '==', viewer.uid)))]
+    if (viewer.role !== 'conductor') {
+      unsubscribes.push(listen('admins', query(col, where('audience', '==', 'admins'))))
+    }
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe())
   },
 
   async push(input: NotificationInput, cooldownMs = 0): Promise<void> {

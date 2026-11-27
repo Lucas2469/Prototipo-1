@@ -12,7 +12,8 @@ import { Select } from '../components/ui/Select'
 import { CameraStatusBadge, LaneStatusBadge } from '../components/ui/StatusBadge'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { useCameras, useLaneSpaces, useScopedLanes } from '../hooks/useLiveData'
+import { useCameras, useLaneSpaces, useScopedLanesState } from '../hooks/useLiveData'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 import { auditService } from '../services/audit.service'
 import { lanesService } from '../services/lanes.service'
 import type { AuditEntry } from '../types'
@@ -23,7 +24,7 @@ export function ContingencyPage() {
   const { user } = useAuth()
   const { toast } = useToast()
   const [params, setParams] = useSearchParams()
-  const lanes = useScopedLanes()
+  const { lanes, loading } = useScopedLanesState()
   const cameras = useCameras()
 
   const laneId = useMemo(() => {
@@ -45,6 +46,8 @@ export function ContingencyPage() {
     if (!laneId) return
     auditService.getByLane(laneId).then(setAudit).catch(() => setAudit([]))
   }, [laneId, busy])
+
+  if (loading) return <ListPageSkeleton label="Cargando carriles" />
 
   if (!lane || !user) {
     return (

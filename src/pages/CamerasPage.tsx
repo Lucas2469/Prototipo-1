@@ -2,26 +2,29 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Activity, Camera, Gauge, Plus, Video, Wifi, WifiOff } from 'lucide-react'
 import { AddCameraWizard } from '../components/cameras/AddCameraWizard'
+import { useHotkeys } from '../hooks/useHotkeys'
 import { PageHeader } from '../components/layout/Header'
 import { Alert } from '../components/ui/Alert'
 import { Badge } from '../components/ui/Badge'
-import { Button } from '../components/ui/Button'
+import { Button, ButtonLink } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { StatCard } from '../components/ui/StatCard'
 import { CameraStatusBadge } from '../components/ui/StatusBadge'
 import { displayStreamUrl, getCameraSource, inferConnectionType } from '../core/cameraSources'
-import { getModel } from '../core/models'
+import { containsCredentials } from '../core/cameraUrls'
+import { DEFAULT_MODEL_KEY, getModel } from '../core/models'
 import { useToast } from '../contexts/ToastContext'
-import { useAllSpaces, useCameras, useScopedLanes, useSettings } from '../hooks/useLiveData'
+import { useSettings, useScopedLanesState, useCamerasState, useAllSpacesState } from '../hooks/useLiveData'
 import { camerasService, isCameraStale } from '../services/cameras.service'
 import { formatDate, formatRelative } from '../utils/cn'
+import { CardGridSkeleton } from '../components/ui/PageSkeletons'
 
 /** Panel de cámaras y diagnóstico de conexión (perfil, módulo 5.2) */
 export function CamerasPage() {
-  const lanes = useScopedLanes()
-  const cameras = useCameras()
-  const spaces = useAllSpaces()
+  const { lanes, loading: lanesLoading } = useScopedLanesState()
+  const { cameras, loading: camerasLoading } = useCamerasState()
+  const { spaces, loading: spacesLoading } = useAllSpacesState()
   const settings = useSettings()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -46,6 +49,12 @@ export function CamerasPage() {
   const average = (values: number[]) =>
     values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0
 
+  useHotkeys({
+    n: () => lanes.length > 0 && setRegistering(true),
+  })
+
+  if (lanesLoading || camerasLoading || spacesLoading) return <CardGridSkeleton />
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -53,26 +62,24 @@ export function CamerasPage() {
         description="Estado de conexión y mapeo de las cámaras que alimentan la detección."
         action={
           <>
-            <Link to="/cameras/connect">
-              <Button variant="outline">
+            <ButtonLink to="/cameras/connect" variant="outline">
                 <Video className="h-4 w-4" />
                 Conectar cámara cercana
-              </Button>
-            </Link>
+              </ButtonLink>
             <Button onClick={() => setRegistering(true)} disabled={lanes.length === 0}>
               <Plus className="h-4 w-4" />
-              Agregar cámara
+              Agregar cámara <kbd className="ml-1 rounded border border-white/40 px-1 text-[11px]">N</kbd>
             </Button>
           </>
         }
       />
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard title="En línea" value={online.length} accent="primary" icon={<Wifi className="h-5 w-5" />} />
+      <div className="stagger grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <StatCard title="En línea" value={online.length} accent="success" icon={<Wifi className="h-5 w-5" />} />
         <StatCard
           title="Desconectadas"
           value={scoped.filter((c) => c.status === 'offline').length}
-          accent="danger"
+          accent="warning"
           icon={<WifiOff className="h-5 w-5" />}
         />
         <StatCard
@@ -87,17 +94,25 @@ export function CamerasPage() {
         />
       </div>
 
+      {scoped.some((c) => c.streamUrl && containsCredentials(c.streamUrl)) && (
+        <Alert variant="danger" className="mb-4" title="Hay cámaras con la contraseña guardada en la base">
+          {scoped.filter((c) => c.streamUrl && containsCredentials(c.streamUrl)).map((c) => c.name).join(', ')}: se
+          registraron antes con usuario y contraseña dentro de la dirección. Elimínelas y vuelva a agregarlas con «Agregar
+          cámara» (la contraseña quedará solo en la PC del estacionamiento) y cambie la contraseña de esas cámaras.
+        </Alert>
+      )}
+
       {scoped.length === 0 ? (
         <EmptyState
           icon={<Camera className="h-7 w-7" />}
           title="No hay cámaras registradas"
-          description="Agrega una cámara: webcam del equipo, un teléfono en la misma red Wi-Fi, una cámara IP o un DVR por RTSP. El asistente prueba la conexión antes de guardarla."
+          description="Agrega cámaras IP de seguridad o grabadores DVR/NVR (RTSP u HTTP) de la red local. El asistente prueba la conexión antes de guardarla."
           action={lanes.length > 0 ? { label: 'Agregar cámara', onClick: () => setRegistering(true) } : undefined}
         />
       ) : (
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="stagger grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {scoped.map((camera) => {
-            const mapped = spaces.filter((s) => s.cameraId === camera.id && s.roi).length
+            const mapped = spaces.filter((s) => (s.cameraId === camera.id && s.roi) || s.views?.[camera.id]).length
             const stale = isCameraStale(camera)
             return (
               <Card key={camera.id} hover>
@@ -115,7 +130,7 @@ export function CamerasPage() {
                       <Camera className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-ink text-sm truncate">{camera.name}</h3>
+                      <h2 className="font-semibold text-ink text-sm truncate">{camera.name}</h2>
                       <p className="text-xs text-text-secondary truncate">{camera.laneName}</p>
                     </div>
                   </div>
@@ -147,7 +162,7 @@ export function CamerasPage() {
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-text-secondary shrink-0">Flujo</dt>
-                    <dd className="font-mono text-[11px] text-ink truncate" title={camera.streamUrl}>
+                    <dd className="font-mono text-xs text-ink truncate" title={displayStreamUrl(camera.streamUrl)}>
                       {displayStreamUrl(camera.streamUrl, camera.username)}
                     </dd>
                   </div>
@@ -155,7 +170,7 @@ export function CamerasPage() {
                     <dt className="text-text-secondary">Modelo</dt>
                     <dd className="text-right">
                       <Badge variant={getModel(camera.modelKey).kind === 'oriented' ? 'success' : 'neutral'}>
-                        {camera.modelKey ?? camera.model ?? 'yolov8n'}
+                        {camera.modelKey ?? camera.model ?? DEFAULT_MODEL_KEY}
                       </Badge>
                     </dd>
                   </div>
@@ -167,7 +182,7 @@ export function CamerasPage() {
                   </Alert>
                 )}
 
-                <p className="text-[11px] text-text-secondary mt-3">
+                <p className="text-xs text-text-secondary mt-3">
                   {camera.lastConnection ? `Última conexión: ${formatDate(camera.lastConnection)}` : 'Nunca conectada'}
                 </p>
 

@@ -16,7 +16,6 @@ import { Heatmap } from '../components/analytics/Heatmap'
 import { PageHeader } from '../components/layout/Header'
 import { Alert } from '../components/ui/Alert'
 import { ChartCard } from '../components/ui/ChartCard'
-import { LoadingState } from '../components/ui/EmptyState'
 import { Select } from '../components/ui/Select'
 import { StatCard } from '../components/ui/StatCard'
 import {
@@ -28,19 +27,14 @@ import {
   peakHours,
 } from '../core/occupancy'
 import { useOccupancyHistory, useScopedLanes } from '../hooks/useLiveData'
+import { TOOLTIP_PROPS } from '../config/chartTheme'
+import { ChartsPageSkeleton } from '../components/ui/PageSkeletons'
 
-const TOOLTIP_STYLE = {
-  borderRadius: '8px',
-  border: '1px solid var(--color-border)',
-  background: 'var(--color-surface)',
-  color: 'var(--color-ink)',
-  fontSize: '13px',
-}
 
 function barColor(value: number): string {
   if (value >= 80) return 'var(--color-danger)'
-  if (value >= 50) return 'var(--color-primary)'
-  return 'var(--color-unknown)'
+  if (value >= 50) return 'var(--color-warning)'
+  return 'var(--color-success)'
 }
 
 /** Métricas de demanda y ocupación (perfil, módulo 5.6) */
@@ -79,7 +73,7 @@ export function StatisticsPage() {
     }
   }, [samples, laneIds, period, lanes])
 
-  if (loading) return <LoadingState message="Cargando historial de ocupación..." />
+  if (loading) return <ChartsPageSkeleton label="Cargando historial de ocupación" />
 
   return (
     <div className="animate-fade-in">
@@ -153,7 +147,7 @@ export function StatisticsPage() {
                 unit="%"
                 domain={[0, 100]}
               />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip {...TOOLTIP_PROPS} />
               <Bar dataKey="occupancy" name="Ocupación" radius={[4, 4, 0, 0]}>
                 {data.byHour.map((h) => (
                   <Cell key={h.hour} fill={barColor(h.occupancy)} />
@@ -184,7 +178,7 @@ export function StatisticsPage() {
                 stroke="var(--color-border)"
                 width={130}
               />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip {...TOOLTIP_PROPS} />
               <Bar dataKey="promedio" name="Ocupación promedio" radius={[0, 4, 4, 0]}>
                 {data.perLane.map((l) => (
                   <Cell key={l.laneName} fill={barColor(l.promedio)} />
@@ -219,7 +213,7 @@ export function StatisticsPage() {
                 unit="%"
                 domain={[0, 100]}
               />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip {...TOOLTIP_PROPS} />
               <Line type="monotone" dataKey="occupancy" name="Ocupación" stroke="var(--color-primary)" strokeWidth={2} dot={{ r: 2 }} />
             </LineChart>
           </ResponsiveContainer>

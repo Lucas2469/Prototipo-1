@@ -170,9 +170,9 @@ const SETTINGS = {
   overlapThreshold: 0.35,
   proximityRadiusMeters: 300,
   // Desviación máxima antes de reportar un vehículo torcido. Solo se aplica
-  // con modelos de caja orientada (yolov8n-obb): ver src/core/models.ts.
+  // con modelos de caja orientada (yolo26n-obb): ver src/core/models.ts.
   angleToleranceDeg: 25,
-  defaultModelKey: 'yolov8n',
+  defaultModelKey: 'yolo26n',
 }
 
 async function seed() {
@@ -218,12 +218,13 @@ async function seed() {
         laneId: laneDef.id,
         laneName: laneDef.name,
         status: 'unknown',
-        processingStatus: 'Esperando al detector',
-        streamUrl: 'device:0',
-        connectionType: 'device',
+        processingStatus: 'Cámara de ejemplo: reemplácela con «Agregar cámara»',
+        // Dirección de ejemplo (sin contraseña); la cámara real se agrega con el asistente
+        streamUrl: 'rtsp://192.168.1.64/Streaming/Channels/101',
+        connectionType: 'rtsp',
         resolution: '1280x720',
-        model: 'YOLOv8n · vehículos (rápido)',
-        modelKey: 'yolov8n',
+        model: 'YOLO26n · vehículos (rápido, recomendado)',
+        modelKey: 'yolo26n',
         source: 'python',
         detectedSpaces: spaceStatuses.length,
         lastConnection: now,

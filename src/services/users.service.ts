@@ -29,7 +29,7 @@ import {
 import { firebaseConfig } from '../config/firebase'
 import { validateUserChange, type UserChange } from '../core/users'
 import { authErrorMessage, validatePhone, validateRegistration, hasErrors } from '../core/validation'
-import type { AppUser, NotificationPrefs, UserRole } from '../types'
+import type { AppUser, LegalAcceptance, NotificationPrefs, UserRole } from '../types'
 import { COLLECTIONS, USE_MOCK, nowIso, requireDb, stripUndefined } from './firestore.helpers'
 import { mockStore } from './mock.store'
 
@@ -50,7 +50,7 @@ export interface AdminCreateUserInput {
 }
 
 export const usersService = {
-  subscribe(callback: (users: AppUser[]) => void): () => void {
+  subscribe(callback: (users: AppUser[]) => void, onError?: (error: Error) => void): () => void {
     if (USE_MOCK) {
       const emit = () => callback([...mockStore.get('users')])
       emit()
@@ -60,7 +60,10 @@ export const usersService = {
     return onSnapshot(
       collection(database, COLLECTIONS.users),
       (snap) => callback(snap.docs.map((d) => ({ ...(d.data() as AppUser), uid: d.id }))),
-      (error) => console.error('Error al escuchar usuarios:', error),
+      (error) => {
+        console.error('Error al escuchar usuarios:', error)
+        onError?.(error)
+      },
     )
   },
 
@@ -222,6 +225,11 @@ export const usersService = {
     }
     const database = requireDb()
     await deleteDoc(doc(database, COLLECTIONS.users, uid))
+  },
+
+  /** Registra la aceptación de la política y los términos vigentes (versión y fecha) */
+  async acceptLegal(uid: string, acceptance: LegalAcceptance): Promise<void> {
+    await this.update(uid, { legalAcceptance: acceptance })
   },
 
   async registerLogin(uid: string): Promise<void> {

@@ -5,11 +5,12 @@ import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListPageSkeleton } from '../components/ui/PageSkeletons'
 import { LaneStatusBadge } from '../components/ui/StatusBadge'
 import { NO_PAYMENT_NOTICE } from '../config/app'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { useScopedLanes } from '../hooks/useLiveData'
+import { useScopedLanesState } from '../hooks/useLiveData'
 import { lanesService } from '../services/lanes.service'
 import { formatCurrency, formatDate } from '../utils/cn'
 
@@ -17,7 +18,7 @@ import { formatCurrency, formatDate } from '../utils/cn'
 export function RatesPage() {
   const { user } = useAuth()
   const { toast } = useToast()
-  const lanes = useScopedLanes()
+  const { lanes, loading } = useScopedLanesState()
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
 
@@ -33,6 +34,8 @@ export function RatesPage() {
       setSaving(null)
     }
   }
+
+  if (loading) return <ListPageSkeleton label="Cargando tarifas" />
 
   return (
     <div className="animate-fade-in">

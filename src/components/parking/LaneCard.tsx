@@ -9,9 +9,12 @@ interface LaneCardProps {
   lane: Lane
   distanceKm?: number
   compact?: boolean
+  /** En modo compacto: hace que el nombre sea un botón (con teclado) para elegir el carril */
+  onSelect?: () => void
+  selected?: boolean
 }
 
-export function LaneCard({ lane, distanceKm, compact = false }: LaneCardProps) {
+export function LaneCard({ lane, distanceKm, compact = false, onSelect, selected }: LaneCardProps) {
   const occupancyRate =
     lane.totalSpaces > 0
       ? Math.round((lane.occupiedSpaces / lane.totalSpaces) * 100)
@@ -23,16 +26,30 @@ export function LaneCard({ lane, distanceKm, compact = false }: LaneCardProps) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-semibold text-ink truncate">{lane.name}</h3>
+              <h2 className="font-semibold text-ink truncate">
+                {onSelect ? (
+                  <button
+                    type="button"
+                    onClick={onSelect}
+                    aria-pressed={selected}
+                    className="max-w-full truncate rounded text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                  >
+                    {lane.name}
+                    <span className="sr-only">: ver en el mapa</span>
+                  </button>
+                ) : (
+                  lane.name
+                )}
+              </h2>
               <LaneStatusBadge status={lane.status} />
             </div>
             <p className="text-sm text-text-secondary mt-0.5 flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{lane.address}</span>
             </p>
           </div>
           <div className="text-right shrink-0">
-            <p className="text-lg font-bold text-primary">{lane.availableSpaces}</p>
+            <p className={`text-lg font-bold ${lane.availableSpaces > 0 ? "text-success" : "text-danger"}`}>{lane.availableSpaces}</p>
             <p className="text-xs text-text-secondary">disponibles</p>
           </div>
         </div>
@@ -42,7 +59,7 @@ export function LaneCard({ lane, distanceKm, compact = false }: LaneCardProps) {
           </span>
           {distanceKm !== undefined && (
             <span className="text-sm text-text-secondary flex items-center gap-1">
-              <Navigation className="h-3.5 w-3.5" />
+              <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
               {formatDistance(distanceKm)}
             </span>
           )}
@@ -56,18 +73,18 @@ export function LaneCard({ lane, distanceKm, compact = false }: LaneCardProps) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-lg font-semibold text-ink">{lane.name}</h3>
+            <h2 className="text-lg font-semibold text-ink">{lane.name}</h2>
             <LaneStatusBadge status={lane.status} />
           </div>
           <p className="text-sm text-text-secondary mt-1 flex items-center gap-1.5">
-            <MapPin className="h-4 w-4 shrink-0" />
+            <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
             {lane.address}
           </p>
         </div>
         {distanceKm !== undefined && (
           <div className="text-right shrink-0">
             <p className="text-sm font-medium text-ink flex items-center gap-1 justify-end">
-              <Navigation className="h-4 w-4 text-primary" />
+              <Navigation className="h-4 w-4 text-primary" aria-hidden="true" />
               {formatDistance(distanceKm)}
             </p>
           </div>
@@ -92,7 +109,7 @@ export function LaneCard({ lane, distanceKm, compact = false }: LaneCardProps) {
       <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
         <div className="flex items-center gap-4 text-sm text-text-secondary">
           <span className="flex items-center gap-1">
-            <Clock className="h-4 w-4" />
+            <Clock className="h-4 w-4" aria-hidden="true" />
             {lane.schedules[0]?.open} – {lane.schedules[0]?.close}
           </span>
           <span>{formatCurrency(lane.ratePerHour, lane.currency)}/h</span>

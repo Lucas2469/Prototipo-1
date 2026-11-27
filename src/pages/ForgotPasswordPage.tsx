@@ -4,14 +4,17 @@ import { KeyRound, Mail } from 'lucide-react'
 import { APP_NAME } from '../config/app'
 import { validateEmail } from '../core/validation'
 import { AppLogo } from '../components/layout/AppLogo'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { authService } from '../services/auth.service'
+import { BrandMark } from '../components/brand/BrandMark'
 
 /** Recuperación de credenciales (perfil, módulo 5.1) */
 export function ForgotPasswordPage() {
+  useDocumentTitle('Recuperar contraseña')
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
@@ -38,15 +41,16 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       <div className="hidden lg:flex lg:w-1/2 bg-dark relative overflow-hidden items-center justify-center p-12">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-danger/10" />
         <div className="relative text-center max-w-md animate-fade-in">
-          <AppLogo size="lg" inverted className="justify-center mb-8" />
+          <AppLogo size="lg" showText={false} className="mx-auto mb-6" inverted />
           <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
           <p className="text-white/70 leading-relaxed">
             Te enviamos un enlace seguro para que definas una contraseña nueva.
           </p>
+          <BrandMark animate className="w-72 max-w-full mx-auto mt-10 text-primary-bright" />
         </div>
       </div>
 

@@ -1,16 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { safeNextPath } from '../core/safeLinks'
 import { APP_NAME } from '../config/app'
 import { useAuth } from '../contexts/AuthContext'
 import { authService } from '../services/auth.service'
 import { ROLE_LABELS } from '../config/navigation'
 import { AppLogo } from '../components/layout/AppLogo'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Card } from '../components/ui/Card'
+import { GoogleButton } from '../components/auth/GoogleButton'
+import { PALETTE } from '../config/palette'
+import { BrandMark } from '../components/brand/BrandMark'
 
 export function LoginPage() {
+  useDocumentTitle('Iniciar sesión')
   const { user, login } = useAuth()
+  const [searchParams] = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
@@ -18,7 +25,8 @@ export function LoginPage() {
   const [error, setError] = useState('')
 
   if (user) {
-    const redirect = user.role === 'conductor' ? '/map' : '/dashboard'
+    // Si venía de un enlace (por ejemplo el QR de una cámara), vuelve a él tras iniciar sesión
+    const redirect = safeNextPath(searchParams.get('next')) ?? (user.role === 'conductor' ? '/map' : '/dashboard')
     return <Navigate to={redirect} replace />
   }
 
@@ -48,23 +56,24 @@ export function LoginPage() {
   const demoCredentials = authService.getDemoCredentials()
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       {/* Panel izquierdo — decorativo */}
       <div className="hidden lg:flex lg:w-1/2 bg-dark relative overflow-hidden items-center justify-center p-12">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-danger/10" />
         <div
           className="absolute inset-0 opacity-5"
           style={{
-            backgroundImage: `radial-gradient(circle, #00AEEF 1px, transparent 1px)`,
+            backgroundImage: `radial-gradient(circle, ${PALETTE.brand} 1px, transparent 1px)`,
             backgroundSize: '30px 30px',
           }}
         />
         <div className="relative text-center max-w-md animate-fade-in">
-          <AppLogo size="lg" className="justify-center mb-8" inverted />
+          <AppLogo size="lg" showText={false} className="mx-auto mb-6" inverted />
           <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
           <p className="text-white/60 leading-relaxed">
             Encuentra dónde estacionar antes de llegar. Información en tiempo real del estacionamiento tarifado en el Cercado de Cochabamba.
           </p>
+          <BrandMark animate className="w-72 max-w-full mx-auto mt-10 text-primary-bright" />
         </div>
       </div>
 
@@ -107,7 +116,7 @@ export function LoginPage() {
                     type="checkbox"
                     checked={remember}
                     onChange={(e) => setRemember(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
                   />
                   <span className="text-sm text-text-secondary">Recordarme</span>
                 </label>
@@ -132,6 +141,10 @@ export function LoginPage() {
                 Iniciar sesión
               </Button>
             </form>
+
+            <div className="mt-4">
+              <GoogleButton label="Continuar con Google" disabled={loading} />
+            </div>
           </Card>
 
           {!authService.isConfigured && (
@@ -169,6 +182,10 @@ export function LoginPage() {
             <Link to="/" className="text-primary hover:text-primary-dark transition-colors">
               ← Volver al inicio
             </Link>
+          </p>
+          <p className="text-center text-xs text-text-secondary mt-3">
+            <Link to="/privacidad" className="underline hover:text-ink">Privacidad</Link> ·{' '}
+            <Link to="/terminos" className="underline hover:text-ink">Términos</Link>
           </p>
         </div>
       </div>

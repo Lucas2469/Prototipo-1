@@ -9,12 +9,13 @@ import { Button } from '../components/ui/Button'
 import { IconButton } from '../components/ui/IconButton'
 import { Dropdown } from '../components/ui/Dropdown'
 import { ConfirmDialog } from '../components/ui/Modal'
-import { LoadingState, EmptyState } from '../components/ui/EmptyState'
+import { EmptyState } from '../components/ui/EmptyState'
 import { LaneFormModal } from '../components/parking/LaneFormModal'
 import { useToast } from '../contexts/ToastContext'
 import { lanesService } from '../services/lanes.service'
 import { formatCurrency } from '../utils/cn'
 import type { CreateLaneInput, Lane, UpdateLaneInput } from '../types'
+import { CardGridSkeleton } from '../components/ui/PageSkeletons'
 
 export function LanesPage() {
   const { toast } = useToast()
@@ -103,7 +104,7 @@ export function LanesPage() {
     }
   }
 
-  if (loading) return <LoadingState message="Cargando carriles..." />
+  if (loading) return <CardGridSkeleton label="Cargando carriles" />
 
   return (
     <div className="animate-fade-in">
@@ -146,26 +147,26 @@ export function LanesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-100 text-left">
+                <tr className="border-b border-border text-left">
                   <th className="px-5 py-3 font-medium text-text-secondary">Nombre</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Dirección</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Espacios</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Disponibles</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Tarifa</th>
                   <th className="px-5 py-3 font-medium text-text-secondary">Estado</th>
-                  <th className="px-5 py-3 font-medium text-text-secondary"></th>
+                  <th scope="col" className="px-5 py-3 font-medium text-text-secondary"><span className="sr-only">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((lane) => (
                   <tr
                     key={lane.id}
-                    className="border-b border-gray-50 hover:bg-surface-muted/50 transition-colors"
+                    className="border-b border-border hover:bg-surface-muted/50 transition-colors"
                   >
                     <td className="px-5 py-3.5">
                       <Link
                         to={`/lanes/${lane.id}`}
-                        className="font-medium text-dark hover:text-primary transition-colors"
+                        className="font-medium text-ink hover:text-primary transition-colors"
                       >
                         {lane.name}
                       </Link>
@@ -219,6 +220,7 @@ export function LanesPage() {
         onClose={() => setFormOpen(false)}
         onSubmit={handleSubmit}
         lane={editingLane}
+        otherLanes={lanes}
       />
 
       <ConfirmDialog

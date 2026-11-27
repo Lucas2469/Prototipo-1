@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertCircle, ExternalLink, Navigation, Route as RouteIcon, Star, X } from 'lucide-react'
+import { AlertCircle, ExternalLink, LocateFixed, Navigation, Route as RouteIcon, Star, X } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
 import { MapLegend, ParkingMap } from '../components/map/ParkingMap'
 import { LaneCard } from '../components/parking/LaneCard'
@@ -11,16 +11,19 @@ import { filterLanes, sortLanesByDistance } from '../core/occupancy'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { useGeolocation } from '../hooks/useGeolocation'
-import { useLanes } from '../hooks/useLiveData'
+import { useHotkeys } from '../hooks/useHotkeys'
+import { useLanesState } from '../hooks/useLiveData'
 import { externalDirectionsUrl, traceRoute } from '../services/routing.service'
 import { usersService } from '../services/users.service'
+import type { Place } from '../core/geocoding'
 import type { Lane, LatLng, RouteResult } from '../types'
 import { cn, formatDistance, getDistanceKm } from '../utils/cn'
+import { MapSkeleton } from '../components/ui/PageSkeletons'
 
 export function MapPage() {
   const { user, refreshUser } = useAuth()
   const { toast } = useToast()
-  const lanes = useLanes()
+  const { lanes, loading } = useLanesState()
   const geo = useGeolocation(true)
 
   const [selectedLane, setSelectedLane] = useState<Lane | null>(null)
@@ -28,6 +31,17 @@ export function MapPage() {
   const [route, setRoute] = useState<RouteResult | null>(null)
   const [routing, setRouting] = useState(false)
   const [onlyAvailable, setOnlyAvailable] = useState(false)
+  const [recenterKey, setRecenterKey] = useState(0)
+  const [picking, setPicking] = useState(false)
+  // Lugar buscado en el mapa: los carriles se ordenan por su cercanía a él
+  const [place, setPlace] = useState<Place | null>(null)
+
+  const goToMe = () => {
+    // Si no hay ubicación todavía, vuelve a pedirla (clic = gesto del usuario)
+    if (!(geo.latitude && geo.longitude) && !simulated) geo.retry()
+    setRecenterKey((n) => n + 1)
+  }
+  useHotkeys({ u: goToMe, p: () => setPicking((v) => !v) })
 
   const location = useMemo<LatLng | null>(
     () =>
@@ -40,9 +54,10 @@ export function MapPage() {
     () => filterLanes(lanes, { onlyAvailable }),
     [lanes, onlyAvailable],
   )
+  const reference = useMemo<LatLng | null>(() => (place ? { latitude: place.latitude, longitude: place.longitude } : location), [place, location])
   const sortedLanes = useMemo(
-    () => sortLanesByDistance(visibleLanes, location),
-    [visibleLanes, location],
+    () => sortLanesByDistance(visibleLanes, reference),
+    [visibleLanes, reference],
   )
 
   const followed = new Set(user?.followedLaneIds ?? [])
@@ -83,6 +98,8 @@ export function MapPage() {
     }
   }
 
+  if (loading) return <MapSkeleton />
+
   return (
     <div className="animate-fade-in">
       <PageHeader
@@ -92,18 +109,30 @@ export function MapPage() {
       />
 
       {geo.error && !simulated && (
-        <div className="flex flex-wrap items-center gap-2 p-3 mb-4 rounded-lg bg-surface border border-border text-sm text-ink">
-          <AlertCircle className="h-4 w-4 shrink-0 text-text-secondary" />
-          {geo.error}
-          <button
-            type="button"
-            className="text-primary font-medium"
-            onClick={() => setSimulated(DEFAULT_LOCATION)}
-          >
-            Usar Plaza 14 de Septiembre como ubicación
-          </button>
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 mb-4 rounded-lg bg-surface border border-border text-sm text-ink">
+          <AlertCircle className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <strong className="font-medium">{geo.error}</strong>{' '}
+            <span className="text-text-secondary">{geo.hint}</span>
+          </span>
+          <Button size="sm" variant="outline" onClick={geo.retry}>Reintentar</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSimulated(DEFAULT_LOCATION)}>
+            Usar Plaza 14 de Septiembre
+          </Button>
         </div>
       )}
+
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <Button size="sm" variant="outline" onClick={goToMe} loading={geo.loading && !location}>
+          <LocateFixed className="h-4 w-4" aria-hidden="true" />
+          Mi ubicación <kbd className="ml-1 rounded border border-border px-1 text-[11px] text-text-secondary">U</kbd>
+        </Button>
+        <Button size="sm" variant={picking ? 'primary' : 'outline'} aria-pressed={picking} onClick={() => setPicking((v) => !v)}>
+          Fijar posición en el mapa <kbd className="ml-1 rounded border border-border px-1 text-[11px] text-text-secondary">P</kbd>
+        </Button>
+        {picking && <span className="text-xs text-text-secondary">Haz clic en el mapa para indicar dónde estás.</span>}
+        {simulated && !picking && <span className="text-xs text-text-secondary">Usando una posición manual.</span>}
+      </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-3">
@@ -117,6 +146,17 @@ export function MapPage() {
               setRoute(null)
             }}
             route={route}
+            recenterKey={recenterKey}
+            onPlaceChange={setPlace}
+            onPickLocation={
+              picking
+                ? (p) => {
+                    setSimulated(p)
+                    setPicking(false)
+                    setRecenterKey((n) => n + 1)
+                  }
+                : undefined
+            }
           />
 
           {selectedLane && (
@@ -179,16 +219,16 @@ export function MapPage() {
         <div className="space-y-3">
           <Card padding="sm">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold text-ink flex items-center gap-2">
+              <h2 className="font-semibold text-ink flex items-center gap-2">
                 <Navigation className="h-4 w-4 text-primary" />
-                {location ? 'Carriles cercanos' : 'Carriles'}
-              </h3>
+                {place ? `Cerca de «${place.label}»` : location ? 'Carriles cercanos' : 'Carriles'}
+              </h2>
               <Badge variant="neutral">{sortedLanes.length}</Badge>
             </div>
             <label className="flex items-center gap-2 mt-3 text-sm text-ink cursor-pointer">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-[#00799f]"
+                className="h-4 w-4 accent-primary"
                 checked={onlyAvailable}
                 onChange={(e) => setOnlyAvailable(e.target.checked)}
               />
@@ -196,10 +236,15 @@ export function MapPage() {
             </label>
           </Card>
 
-          <div className="space-y-3 max-h-[calc(100vh-340px)] overflow-y-auto pr-1">
+          <div
+            role="region"
+            aria-label="Lista de carriles"
+            tabIndex={0}
+            className="space-y-3 max-h-[calc(100vh-340px)] overflow-y-auto pr-1 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+          >
             {sortedLanes.map((lane) => {
-              const distance = location
-                ? getDistanceKm(location.latitude, location.longitude, lane.latitude, lane.longitude)
+              const distance = reference
+                ? getDistanceKm(reference.latitude, reference.longitude, lane.latitude, lane.longitude)
                 : undefined
               return (
                 <div
@@ -210,7 +255,16 @@ export function MapPage() {
                   }}
                   className={cn('cursor-pointer rounded-xl', selectedLane?.id === lane.id && 'ring-2 ring-primary')}
                 >
-                  <LaneCard lane={lane} distanceKm={distance} compact />
+                  <LaneCard
+                    lane={lane}
+                    distanceKm={distance}
+                    compact
+                    selected={selectedLane?.id === lane.id}
+                    onSelect={() => {
+                      setSelectedLane(lane)
+                      setRoute(null)
+                    }}
+                  />
                 </div>
               )
             })}

@@ -1,0 +1,33 @@
+ASISTENTE DE CAMARAS - Estacionamiento Inteligente
+==================================================
+
+Que es: un programa pequeno que corre en esta PC y deja que la web del sistema busque y pruebe
+camaras IP de la red local. Una pagina web no puede hacerlo sola (los navegadores lo impiden).
+
+Instalar (una sola vez):
+  1. Descomprima todo este .zip (clic derecho > Extraer todo).
+  2. Doble clic en instalar.bat.
+     - Si falta Python, ofrece instalarlo (instalador oficial).
+     - Instala OpenCV (para abrir el video de las camaras).
+     - Lo deja funcionando, sin ventana.
+  3. Vuelva a la web: la pantalla de camaras lo detecta sola.
+
+No queda encendido siempre: se cierra solo tras 15 minutos sin uso (no gasta memoria).
+Cuando vuelva a usar las camaras, la web muestra el boton "Abrir asistente": el navegador
+pregunta si abrir "estacionamiento-asistente" y usted acepta (puede marcar "permitir siempre").
+
+Si Windows muestra "Windows protegio su PC": Mas informacion > Ejecutar de todas formas.
+Si pregunta por el firewall: permita solo "Redes privadas".
+
+Probar sin camara real:
+  Doble clic en iniciar-camara-simulada.bat (carpeta de instalacion). En la web:
+  Camaras > Agregar camara > Escribir los datos > marca "Otra", IP 127.0.0.1,
+  Opciones avanzadas: HTTP / MJPEG, puerto 8081, ruta /video.mjpg.
+
+Seguridad:
+  - Escucha solo en esta PC (127.0.0.1) y solo atiende a la web del sistema.
+  - Solo se conecta a direcciones de la red local. Nunca prueba contrasenas.
+  - Las contrasenas de las camaras quedan cifradas con su cuenta de Windows en
+    %LOCALAPPDATA%\EstacionamientoInteligente\camaras.local.json (nunca van a internet).
+
+Desinstalar: desinstalar.bat (en %LOCALAPPDATA%\EstacionamientoInteligente\asistente).

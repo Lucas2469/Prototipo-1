@@ -14,9 +14,9 @@ const sizeClasses = {
 }
 
 const variantClasses = {
-  ghost: 'hover:bg-surface-muted text-text-secondary hover:text-ink',
-  outline: 'border border-border hover:border-primary hover:text-primary bg-surface',
-  primary: 'bg-primary text-white hover:bg-primary-dark',
+  ghost: 'text-text-secondary hover:text-ink hover:neu-raised-xs active:neu-inset-sm',
+  outline: 'bg-surface neu-raised-xs hover:text-primary active:neu-inset-sm',
+  primary: 'bg-primary text-on-primary hover:bg-primary-dark neu-raised-xs active:neu-inset-sm',
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(

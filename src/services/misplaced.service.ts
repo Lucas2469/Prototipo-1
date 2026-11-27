@@ -3,7 +3,7 @@
  * Los reportes son informativos: no constituyen infracciones formales.
  */
 
-import { addDoc, collection, doc, getDocs, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, orderBy, query, updateDoc, writeBatch } from 'firebase/firestore'
 import type { MisplacedFinding } from '../core/vision'
 import { MISPLACED_LABELS } from '../core/vision'
 import type { MisplacedVehicleReport, MisplacedVehicleStatus } from '../types'
@@ -22,6 +22,8 @@ export interface ReportFindingsInput {
   findings: MisplacedFinding[]
   /** spaceId -> etiqueta visible del espacio */
   spaceLabels: Record<string, string>
+  /** Evidencia por espacio: captura del vehículo y minutos que lleva quieto */
+  evidence?: Record<string, { imageUrl?: string; stationaryMinutes?: number }>
 }
 
 export const misplacedService = {
@@ -69,6 +71,8 @@ export const misplacedService = {
         confidence: Math.round(finding.confidence * 100) / 100,
         box: finding.box,
         angleDeltaDeg: finding.angleDeltaDeg,
+        imageUrl: input.evidence?.[finding.spaceId]?.imageUrl,
+        stationaryMinutes: input.evidence?.[finding.spaceId]?.stationaryMinutes,
       }
 
       if (USE_MOCK) {
@@ -91,7 +95,8 @@ export const misplacedService = {
           title: 'Vehículo mal estacionado detectado',
           message:
             `${MISPLACED_LABELS[finding.type]} en ${input.laneName || 'el carril'}, espacio ${report.spaceLabel}.` +
-            (finding.angleDeltaDeg ? ` Desviado ${Math.round(finding.angleDeltaDeg)}°.` : ''),
+            (finding.angleDeltaDeg ? ` Desviado ${Math.round(finding.angleDeltaDeg)}°.` : '') +
+            (report.stationaryMinutes ? ` Lleva ${report.stationaryMinutes} min sin moverse.` : ''),
           audience: 'admins',
           laneId: input.laneId,
           link: '/misplaced-vehicles',
@@ -101,6 +106,28 @@ export const misplacedService = {
     }
 
     return created
+  },
+
+  /** Elimina reportes (y su captura). Solo el administrador del sistema (reglas de Firestore). */
+  async remove(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0
+    if (USE_MOCK) {
+      const drop = new Set(ids)
+      mockStore.set('misplaced', mockStore.get('misplaced').filter((r) => !drop.has(r.id)))
+      return ids.length
+    }
+    const database = requireDb()
+    if (ids.length === 1) {
+      await deleteDoc(doc(database, COLLECTIONS.misplaced, ids[0]))
+      return 1
+    }
+    // Firestore admite hasta 500 operaciones por lote
+    for (let i = 0; i < ids.length; i += 400) {
+      const batch = writeBatch(database)
+      ids.slice(i, i + 400).forEach((id) => batch.delete(doc(database, COLLECTIONS.misplaced, id)))
+      await batch.commit()
+    }
+    return ids.length
   },
 
   async setStatus(

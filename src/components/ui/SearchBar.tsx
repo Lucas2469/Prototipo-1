@@ -26,8 +26,8 @@ export function SearchBar({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(
-          'w-full h-10 pl-9 pr-3 rounded-lg border border-border bg-surface text-sm text-ink',
-          'placeholder:text-text-secondary/60 transition-colors duration-200',
+          'w-full h-10 pl-9 pr-3 rounded-xl border border-control-border bg-surface-muted text-sm text-ink neu-inset-sm',
+          'placeholder:text-text-secondary transition-colors duration-200',
           'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
         )}
         aria-label={placeholder}

@@ -7,15 +7,17 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "agent": "python vision/agent.py",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@tensorflow-models/coco-ssd": "^2.2.3",
-    "@tensorflow/tfjs": "^4.22.0",
     "clsx": "^2.1.1",
     "firebase": "^12.18.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.41.0",
+    "onnxruntime-web": "^1.30.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-leaflet": "^5.0.0",

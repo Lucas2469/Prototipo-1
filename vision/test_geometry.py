@@ -22,7 +22,11 @@ import unittest
 # Sustitutos de las dependencias pesadas, solo para poder importar detect.py
 # --------------------------------------------------------------------------- #
 
-for name in ("cv2", "ultralytics", "firebase_admin"):
+try:  # OpenCV real si está instalado: otras pruebas (test_pipeline) necesitan leer video
+    import cv2  # noqa: F401
+except ImportError:
+    sys.modules.setdefault("cv2", types.ModuleType("cv2"))
+for name in ("ultralytics", "firebase_admin"):
     sys.modules.setdefault(name, types.ModuleType(name))
 
 sys.modules["ultralytics"].YOLO = object

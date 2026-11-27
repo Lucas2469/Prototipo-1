@@ -125,8 +125,8 @@ describe('modelo entrenado sobre estacionamientos', () => {
 })
 
 describe('catálogo de modelos', () => {
-  it('yolov8n es el modelo por defecto cuando la clave no existe', () => {
-    expect(getModel('no-existe').key).toBe('yolov8n')
+  it('yolo26n es el modelo por defecto cuando la clave no existe', () => {
+    expect(getModel('no-existe').key).toBe('yolo26n')
   })
 
   it('solo los modelos de caja orientada admiten ángulo', () => {
@@ -137,5 +137,24 @@ describe('catálogo de modelos', () => {
   it('separa los modelos por dónde corren', () => {
     expect(modelsFor('browser').every((m) => m.runtime === 'browser')).toBe(true)
     expect(modelsFor('python').length).toBeGreaterThan(1)
+  })
+
+  it('YOLO26-OBB reemplaza a YOLOv8-OBB para el ángulo', () => {
+    expect(supportsAngle('yolo26n-obb')).toBe(true)
+    expect(supportsAngle('yolo26s-obb')).toBe(true)
+    expect(getModel('yolo26n-obb').weights).toBe('yolo26n-obb.pt')
+  })
+
+  it('los selectores ya no ofrecen YOLOv8 ni YOLO11', () => {
+    const keys = modelsFor('python').map((m) => m.key)
+    expect(keys).toContain('yolo26n')
+    expect(keys).toContain('yolo26n-obb')
+    expect(keys.some((k) => k.startsWith('yolov8') || k.startsWith('yolo11'))).toBe(false)
+  })
+
+  it('una cámara antigua conserva su modelo en el selector y sigue funcionando', () => {
+    expect(modelsFor('python', 'yolov8n').map((m) => m.key)).toContain('yolov8n')
+    expect(modelsFor('python', 'yolov8n').filter((m) => m.legacy).length).toBe(1)
+    expect(getModel('yolov8n').key).toBe('yolov8n')
   })
 })

@@ -9,6 +9,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -20,12 +21,14 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { occupancyFromClassName } from '../core/models'
+import { boundingRoi, classifySpaces, TriStateSmoother, type SpaceReading3 } from '../core/occupancyEngine'
+import { fuseObservations, viewFor, type CameraObservation } from '../core/spaceViews'
+import { ChangeGate } from '../core/stability'
 import {
-  autoDistributeRois,
   clampRoi,
-  computeOccupancy,
   computeOccupancyFromClasses,
   detectMisplaced,
+  vehicleDetections,
 } from '../core/vision'
 import type { DetectionOptions, SpaceRoi } from '../core/vision'
 import type {
@@ -54,9 +57,10 @@ function countByStatus(spaces: ParkingSpace[]) {
     (acc, space) => {
       if (space.status === 'available') acc.available++
       else if (space.status === 'occupied') acc.occupied++
+      else if (space.status === 'unknown') acc.unknown++
       return acc
     },
-    { available: 0, occupied: 0 },
+    { available: 0, occupied: 0, unknown: 0 },
   )
 }
 
@@ -72,7 +76,7 @@ function mockSpaces(): ParkingSpace[] {
 
 function mockSyncLane(laneId: string, spaces: ParkingSpace[]) {
   const own = spaces.filter((s) => s.laneId === laneId)
-  const { available, occupied } = countByStatus(own)
+  const { available, occupied, unknown } = countByStatus(own)
   mockStore.set(
     'lanes',
     mockLanes().map((lane) =>
@@ -82,6 +86,7 @@ function mockSyncLane(laneId: string, spaces: ParkingSpace[]) {
             totalSpaces: own.length,
             availableSpaces: available,
             occupiedSpaces: occupied,
+            unknownSpaces: unknown,
             updatedAt: nowIso(),
           }
         : lane,
@@ -90,6 +95,43 @@ function mockSyncLane(laneId: string, spaces: ParkingSpace[]) {
 }
 
 /* --------------------------- Firestore helpers --------------------------- */
+
+/**
+ * Protección contra datos malos entre el modelo y la base:
+ *  - la histéresis evita que un cajón parpadee por una lectura aislada;
+ *  - la compuerta evita escribir si nada cambió (el plan gratuito de Firestore
+ *    permite 20 000 escrituras al día: 11 escrituras cada 3 s las agotarían
+ *    en menos de una hora);
+ *  - la caché evita releer los cajones del carril en cada ciclo.
+ */
+const laneStabilizers = new Map<string, { smoother: TriStateSmoother; gate: ChangeGate }>()
+const SPACES_CACHE_MS = 30_000
+const spacesCache = new Map<string, { at: number; value: { id: string; data: ParkingSpace }[] }>()
+
+function stabilizerFor(laneId: string, cameraId = '') {
+  // Una histéresis por cámara: dos cámaras del mismo carril no deben mezclar sus votos
+  const key = `${laneId}:${cameraId}`
+  let entry = laneStabilizers.get(key)
+  if (!entry) {
+    entry = { smoother: new TriStateSmoother(), gate: new ChangeGate(60_000) }
+    laneStabilizers.set(key, entry)
+  }
+  return entry
+}
+
+async function fetchSpacesCached(laneId: string): Promise<{ id: string; data: ParkingSpace }[]> {
+  const hit = spacesCache.get(laneId)
+  if (hit && Date.now() - hit.at < SPACES_CACHE_MS) return hit.value
+  const value = await fetchSpacesRemote(laneId)
+  spacesCache.set(laneId, { at: Date.now(), value })
+  return value
+}
+
+/** Olvida lo aprendido de un carril (al cambiar el mapeo o detener la detección) */
+export function resetLaneStabilizer(laneId: string): void {
+  laneStabilizers.delete(laneId)
+  spacesCache.delete(laneId)
+}
 
 async function fetchSpacesRemote(laneId: string): Promise<{ id: string; data: ParkingSpace }[]> {
   const database = requireDb()
@@ -103,12 +145,13 @@ async function fetchSpacesRemote(laneId: string): Promise<{ id: string; data: Pa
 async function syncLaneSpaceCountsRemote(laneId: string) {
   const database = requireDb()
   const spaces = (await fetchSpacesRemote(laneId)).map((s) => s.data)
-  const { available, occupied } = countByStatus(spaces)
+  const { available, occupied, unknown } = countByStatus(spaces)
 
   await updateDoc(doc(database, LANES, laneId), {
     totalSpaces: spaces.length,
     availableSpaces: available,
     occupiedSpaces: occupied,
+    unknownSpaces: unknown,
     updatedAt: nowIso(),
   })
 }
@@ -120,13 +163,24 @@ export interface ApplyDetectionsInput {
   options: DetectionOptions
   /** Nombre del carril, para los reportes de mal estacionamiento */
   laneName?: string
+  /**
+   * Espacios que la cámara está viendo bien ahora (cámara que gira o dron):
+   * solo esos cambian de estado; los demás conservan el último.
+   */
+  visibleSpaceIds?: ReadonlySet<string>
+  /** No reportar mal estacionados aquí: lo decide el seguimiento en el tiempo (minutos quieto) */
+  skipMisplaced?: boolean
+  /** Vista cenital (dron o cámara en el techo): la huella es toda la caja y no hay oclusión */
+  topDown?: boolean
 }
 
 export interface ApplyDetectionsResult {
   occupied: number
   available: number
+  /** Cajones que la cámara no puede verificar (tapados, a medias o invadidos) */
+  unknown: number
   total: number
-  /** true si se usó el mapeo por espacio; false si se cayó al conteo simple */
+  /** true si hay cajones mapeados para esta cámara; false si no se escribió nada por falta de mapeo */
   perSpace: boolean
   misplaced: number
 }
@@ -235,7 +289,7 @@ export const lanesService = {
 
   async createLane(input: CreateLaneInput): Promise<Lane> {
     const createdAt = nowIso()
-    const rois = autoDistributeRois(input.totalSpaces)
+    // Los cajones nuevos quedan SIN región: se mapean en «Cámaras → Mapeo» (antes se repartían al azar)
 
     if (USE_MOCK) {
       await mockDelay(300)
@@ -262,7 +316,6 @@ export const lanesService = {
         label: String(i + 1).padStart(2, '0'),
         status: 'unknown' as SpaceStatus,
         lastUpdated: createdAt,
-        roi: rois[i],
       }))
       mockStore.set('lanes', [...mockLanes(), lane])
       mockStore.set('spaces', [...mockSpaces(), ...spaces])
@@ -299,7 +352,6 @@ export const lanesService = {
         label: String(i + 1).padStart(2, '0'),
         status: 'unknown',
         lastUpdated: createdAt,
-        roi: rois[i],
       }
       batch.set(spaceRef, space)
     }
@@ -320,7 +372,6 @@ export const lanesService = {
       if (input.totalSpaces !== undefined) {
         const own = spaces.filter((s) => s.laneId === id).sort((a, b) => a.number - b.number)
         if (input.totalSpaces > own.length) {
-          const rois = autoDistributeRois(input.totalSpaces)
           const added = Array.from({ length: input.totalSpaces - own.length }, (_, i) => {
             const number = own.length + i + 1
             return {
@@ -330,8 +381,6 @@ export const lanesService = {
               label: String(number).padStart(2, '0'),
               status: 'unknown' as SpaceStatus,
               lastUpdated: updatedAt,
-              cameraId: current.cameraId,
-              roi: rois[number - 1],
             }
           })
           spaces = [...spaces, ...added]
@@ -362,7 +411,6 @@ export const lanesService = {
       const existing = await fetchSpacesRemote(id)
       const batch = writeBatch(database)
       if (input.totalSpaces > existing.length) {
-        const rois = autoDistributeRois(input.totalSpaces)
         for (let i = existing.length; i < input.totalSpaces; i++) {
           const spaceRef = doc(collection(database, SPACES))
           batch.set(spaceRef, {
@@ -372,7 +420,6 @@ export const lanesService = {
             label: String(i + 1).padStart(2, '0'),
             status: 'unknown',
             lastUpdated: updatedAt,
-            roi: rois[i],
           } satisfies ParkingSpace)
         }
       } else {
@@ -443,16 +490,16 @@ export const lanesService = {
       if (spaces.some((s) => s.laneId === input.laneId && s.number === input.number)) {
         throw new Error(`Ya existe el espacio número ${input.number} en este carril.`)
       }
-      const count = spaces.filter((s) => s.laneId === input.laneId).length
       const space: ParkingSpace = {
         id: generateId('sp'),
         laneId: input.laneId,
         number: input.number,
         label: input.label,
+        zone: input.zone?.trim() || undefined,
         status: input.status ?? 'unknown',
         lastUpdated,
-        cameraId: lane.cameraId,
-        roi: autoDistributeRois(count + 1)[count],
+        // Sin región inventada: el cajón queda sin mapear hasta que se dibuje (o se proponga y se revise)
+        // en «Cámaras → Mapeo». Antes se le daba un rectángulo repartido al azar y la cámara lo juzgaba igual.
       }
       const next = [...spaces, space]
       mockStore.set('spaces', next)
@@ -463,8 +510,6 @@ export const lanesService = {
     const database = requireDb()
     const laneSnap = await getDoc(doc(database, LANES, input.laneId))
     if (!laneSnap.exists()) throw new Error('Carril no encontrado')
-    const lane = laneSnap.data() as Lane
-    const existing = await fetchSpacesRemote(input.laneId)
 
     const spaceRef = doc(collection(database, SPACES))
     const space: ParkingSpace = {
@@ -472,10 +517,10 @@ export const lanesService = {
       laneId: input.laneId,
       number: input.number,
       label: input.label,
+      zone: input.zone?.trim() || undefined,
       status: input.status ?? 'unknown',
       lastUpdated,
-      cameraId: lane.cameraId,
-      roi: autoDistributeRois(existing.length + 1)[existing.length],
+      // Sin región inventada: queda sin mapear hasta que se dibuje en «Cámaras → Mapeo»
     }
     await setDoc(spaceRef, stripUndefined(space))
     await syncLaneSpaceCountsRemote(input.laneId)
@@ -486,6 +531,7 @@ export const lanesService = {
     const lastUpdated = nowIso()
     const patch = stripUndefined({
       ...(input.label !== undefined && { label: input.label }),
+      ...(input.zone !== undefined && { zone: input.zone.trim() }),
       ...(input.status !== undefined && {
         status: input.status,
         source: 'manual' as const,
@@ -545,20 +591,71 @@ export const lanesService = {
    */
   async saveSpaceMapping(
     cameraId: string,
-    mapping: { spaceId: string; roi: Roi | null }[],
+    mapping: {
+      spaceId: string
+      roi: Roi | null
+      /** El espacio ya tenía un polígono y su región no cambió: se conserva el polígono exacto */
+      keepPolygon?: boolean
+      /** Mapeo propuesto automáticamente y aún sin revisar */
+      proposed?: boolean
+    }[],
     actorName?: string,
   ): Promise<void> {
     const lastUpdated = nowIso()
 
+    /**
+     * Varias cámaras: si el cajón no tiene dueño o es de esta cámara, se escribe la vista principal
+     * (como siempre). Si ya es de OTRA cámara, la región se guarda como vista adicional
+     * (`views.<cámara>`) y no se le quita el cajón a la otra. Al desmarcarlo, si esta cámara era la
+     * dueña y otra cámara también lo ve, esa otra pasa a ser la dueña.
+     */
+    const plan = (space: ParkingSpace | undefined, item: (typeof mapping)[number]) => {
+      const owner = space?.cameraId
+      const isPrimary = !owner || owner === cameraId
+      if (item.roi) {
+        return isPrimary
+          ? { kind: 'primary' as const, roi: clampRoi(item.roi) }
+          : { kind: 'view' as const, roi: clampRoi(item.roi) }
+      }
+      if (!isPrimary) return { kind: 'dropView' as const }
+      const heir = Object.entries(space?.views ?? {}).find(([id, v]) => id !== cameraId && (v.roi || (v.polygon?.length ?? 0) >= 3))
+      return heir ? { kind: 'promote' as const, heirId: heir[0], heir: heir[1] } : { kind: 'clear' as const }
+    }
+
     if (USE_MOCK) {
       await mockDelay(250)
-      const byId = new Map(mapping.map((m) => [m.spaceId, m.roi]))
+      const byId = new Map(mapping.map((m) => [m.spaceId, m]))
       const next = mockSpaces().map((space) => {
-        if (!byId.has(space.id)) return space
-        const roi = byId.get(space.id)
-        return roi
-          ? { ...space, cameraId, roi: clampRoi(roi), lastUpdated }
-          : { ...space, cameraId: undefined, roi: undefined, status: 'unknown' as SpaceStatus, lastUpdated }
+        const item = byId.get(space.id)
+        if (!item) return space
+        const action = plan(space, item)
+        const views = { ...(space.views ?? {}) }
+        const observations = { ...(space.observations ?? {}) }
+        switch (action.kind) {
+          case 'primary':
+            return {
+              ...space,
+              cameraId,
+              roi: action.roi,
+              polygon: item.keepPolygon ? space.polygon : undefined,
+              mappingStatus: item.proposed ? ('proposed' as const) : ('confirmed' as const),
+              lastUpdated,
+            }
+          case 'view':
+            views[cameraId] = { roi: action.roi, ...(item.keepPolygon && space.views?.[cameraId]?.polygon ? { polygon: space.views[cameraId].polygon } : {}) }
+            return { ...space, views, lastUpdated }
+          case 'dropView':
+            delete views[cameraId]
+            delete observations[cameraId]
+            return { ...space, views, observations, lastUpdated }
+          case 'promote':
+            delete views[action.heirId]
+            delete observations[cameraId]
+            return { ...space, cameraId: action.heirId, roi: action.heir.roi, polygon: action.heir.polygon, views, observations, lastUpdated }
+          default:
+            delete observations[cameraId]
+            return { ...space, cameraId: undefined, roi: undefined, polygon: undefined, mappingStatus: undefined, observations, status: 'unknown' as SpaceStatus, lastUpdated }
+        }
       })
       mockStore.set('spaces', next)
       const laneId = next.find((s) => byId.has(s.id))?.laneId
@@ -570,15 +667,61 @@ export const lanesService = {
     }
 
     const database = requireDb()
+    // Se lee cada cajón para saber de quién es (pocas lecturas: solo los cajones que se guardan)
+    const current = await Promise.all(
+      mapping.map(async (item) => {
+        const snap = await getDoc(doc(database, SPACES, item.spaceId))
+        return snap.exists() ? ({ ...(snap.data() as ParkingSpace), id: snap.id }) : undefined
+      }),
+    )
     const batch = writeBatch(database)
-    for (const { spaceId, roi } of mapping) {
-      batch.update(
-        doc(database, SPACES, spaceId),
-        roi
-          ? { cameraId, roi: clampRoi(roi), lastUpdated }
-          : { cameraId: null, roi: null, status: 'unknown', lastUpdated },
-      )
-    }
+    mapping.forEach((item, index) => {
+      const space = current[index]
+      const action = plan(space, item)
+      const ref = doc(database, SPACES, item.spaceId)
+      switch (action.kind) {
+        case 'primary':
+          batch.update(ref, {
+            cameraId,
+            roi: action.roi,
+            mappingStatus: item.proposed ? 'proposed' : 'confirmed',
+            // Si la región cambió, el polígono viejo ya no coincide: se descarta para que el motor use el rectángulo nuevo
+            ...(item.keepPolygon ? {} : { polygon: deleteField() }),
+            lastUpdated,
+          })
+          break
+        case 'view':
+          batch.update(ref, {
+            [`views.${cameraId}.roi`]: action.roi,
+            ...(item.keepPolygon ? {} : { [`views.${cameraId}.polygon`]: deleteField() }),
+            lastUpdated,
+          })
+          break
+        case 'dropView':
+          batch.update(ref, { [`views.${cameraId}`]: deleteField(), [`observations.${cameraId}`]: deleteField(), lastUpdated })
+          break
+        case 'promote':
+          batch.update(ref, {
+            cameraId: action.heirId,
+            roi: action.heir.roi ?? null,
+            polygon: action.heir.polygon ?? deleteField(),
+            [`views.${action.heirId}`]: deleteField(),
+            [`observations.${cameraId}`]: deleteField(),
+            lastUpdated,
+          })
+          break
+        default:
+          batch.update(ref, {
+            cameraId: null,
+            roi: null,
+            polygon: deleteField(),
+            mappingStatus: deleteField(),
+            [`observations.${cameraId}`]: deleteField(),
+            status: 'unknown',
+            lastUpdated,
+          })
+      }
+    })
     await batch.commit()
   },
 
@@ -675,65 +818,10 @@ export const lanesService = {
   /* ------------------------------ Detección ------------------------------ */
 
   /**
-   * Compatibilidad: aplica un conteo simple de vehículos (los primeros N
-   * espacios quedan ocupados). Se conserva para fuentes de video sin mapeo
-   * geométrico configurado.
-   */
-  async applyDetectedOccupancy(laneId: string, vehiclesDetected: number): Promise<void> {
-    const lastUpdated = nowIso()
-
-    if (USE_MOCK) {
-      const spaces = mockSpaces()
-      const own = spaces.filter((s) => s.laneId === laneId).sort((a, b) => a.number - b.number)
-      if (own.length === 0) return
-      const occupied = Math.min(vehiclesDetected, own.length)
-      const occupiedIds = new Set(own.slice(0, occupied).map((s) => s.id))
-      const next = spaces.map((space) =>
-        space.laneId === laneId
-          ? {
-              ...space,
-              status: (occupiedIds.has(space.id) ? 'occupied' : 'available') as SpaceStatus,
-              detectedStatus: (occupiedIds.has(space.id) ? 'occupied' : 'available') as 'occupied' | 'available',
-              source: 'vision' as const,
-              lastUpdated,
-            }
-          : space,
-      )
-      mockStore.set('spaces', next)
-      mockSyncLane(laneId, next)
-      await analyticsRecord(laneId, occupied, own.length)
-      return
-    }
-
-    const database = requireDb()
-    const spaces = await fetchSpacesRemote(laneId)
-    if (spaces.length === 0) return
-
-    const occupied = Math.min(vehiclesDetected, spaces.length)
-    const batch = writeBatch(database)
-    spaces.forEach(({ id }, index) => {
-      const status = index < occupied ? 'occupied' : 'available'
-      batch.update(doc(database, SPACES, id), {
-        status,
-        detectedStatus: status,
-        source: 'vision',
-        lastUpdated,
-      })
-    })
-    batch.update(doc(database, LANES, laneId), {
-      availableSpaces: spaces.length - occupied,
-      occupiedSpaces: occupied,
-      updatedAt: lastUpdated,
-    })
-    await batch.commit()
-    await analyticsRecord(laneId, occupied, spaces.length)
-  },
-
-  /**
-   * Aplica las detecciones usando el mapeo geométrico de cada espacio
-   * (mejora pedida en el manual técnico, sección 12.3). Si el carril todavía
-   * no tiene regiones definidas, cae al conteo simple para no quedarse sin
-   * información.
+   * Aplica las detecciones usando el mapeo geométrico de cada espacio, con
+   * tres estados (libre, ocupado, indeterminado): ver core/occupancyEngine.ts.
+   * Sin cajones mapeados NO se escribe nada: antes se marcaban ocupados los
+   * primeros N cajones según cuántos autos se veían, lo que mostraba datos falsos.
    */
   async applyDetections(input: ApplyDetectionsInput): Promise<ApplyDetectionsResult> {
     const { laneId, detections, options } = input
@@ -744,56 +832,90 @@ export const lanesService = {
           .filter((s) => s.laneId === laneId)
           .sort((a, b) => a.number - b.number)
           .map((data) => ({ id: data.id, data }))
-      : await fetchSpacesRemote(laneId)
+      : await fetchSpacesCached(laneId)
 
-    if (spaces.length === 0) {
-      return { occupied: 0, available: 0, total: 0, perSpace: false, misplaced: 0 }
+    const empty: ApplyDetectionsResult = { occupied: 0, available: 0, unknown: 0, total: 0, perSpace: false, misplaced: 0 }
+    if (spaces.length === 0) return empty
+
+    // Región de cada cajón EN ESTA CÁMARA (vista principal o vista adicional): ver core/spaceViews.ts
+    const allMapped = spaces
+      .map(({ id, data }) => ({ id, data, view: viewFor(data, input.cameraId) }))
+      .filter((s): s is { id: string; data: ParkingSpace; view: NonNullable<ReturnType<typeof viewFor>> } => !!s.view)
+    const mapped = input.visibleSpaceIds ? allMapped.filter(({ data }) => input.visibleSpaceIds!.has(data.id)) : allMapped
+    if (input.visibleSpaceIds && allMapped.length > 0 && mapped.length === 0) {
+      // La cámara no está viendo ningún cajón mapeado: no se cambia nada
+      return { ...empty, perSpace: true }
     }
+    // Sin cajones mapeados no se inventa la ocupación
+    if (mapped.length === 0) return empty
 
-    const mapped = spaces.filter(({ data }) => data.roi && (!input.cameraId || !data.cameraId || data.cameraId === input.cameraId))
-    if (mapped.length === 0) {
-      const vehicles = detections.filter((d) => d.confidence >= options.confidenceThreshold).length
-      await this.applyDetectedOccupancy(laneId, vehicles)
-      const occupied = Math.min(vehicles, spaces.length)
-      return {
-        occupied,
-        available: spaces.length - occupied,
-        total: spaces.length,
-        perSpace: false,
-        misplaced: 0,
-      }
-    }
-
-    const rois: SpaceRoi[] = mapped.map(({ data }) => ({ spaceId: data.id, roi: data.roi! }))
+    // Rectángulo de cada cajón (los de contorno usan su rectángulo envolvente) para el modelo PKLot y el aviso de mal estacionado
+    const rois: SpaceRoi[] = mapped.map(({ data, view }) => ({ spaceId: data.id, roi: view.roi ?? boundingRoi(view.polygon!) }))
 
     // Si el modelo fue entrenado sobre estacionamientos (PKLot), sus propias
     // clases dicen si el cajón está libre u ocupado y no hace falta geometría.
     const usesOccupancyClasses = detections.some((d) => occupancyFromClassName(d.className) !== null)
-    const results = usesOccupancyClasses
-      ? computeOccupancyFromClasses(rois, detections, options)
-      : computeOccupancy(rois, detections, options)
-    const findings = detectMisplaced(rois, detections, options)
-    const byId = new Map(results.map((r) => [r.spaceId, r]))
+    const readings: SpaceReading3[] = usesOccupancyClasses
+      ? computeOccupancyFromClasses(rois, detections, options).map((r) => ({
+          spaceId: r.spaceId,
+          state: r.occupied ? ('occupied' as const) : ('free' as const),
+          confidence: r.confidence,
+          reason: 'clase del modelo de estacionamiento',
+        }))
+      : classifySpaces(
+          mapped.map(({ data, view }) => ({ spaceId: data.id, roi: view.roi, polygon: view.polygon })),
+          vehicleDetections(detections, options),
+          { confidenceThreshold: options.confidenceThreshold, occupiedCover: options.overlapThreshold, topDown: !!input.topDown },
+        )
+    const findings = input.skipMisplaced ? [] : detectMisplaced(rois, detections, options)
+    // Histéresis: solo cambian de estado las lecturas confirmadas varias veces
+    const { smoother, gate } = stabilizerFor(laneId, input.cameraId)
+    const own = smoother.update(readings)
+    // Varias cámaras: el estado del cajón sale de fusionar la lectura de esta cámara con las
+    // lecturas recientes de las demás (guardadas en `observations`). Por cajón, sin dobles conteos.
+    const nowMs = Date.now()
+    const observationOf = new Map<string, CameraObservation>()
+    const stable = own.map((reading) => {
+      if (!input.cameraId) return reading
+      const space = mapped.find((m) => m.id === reading.spaceId)?.data
+      const mine: CameraObservation = { state: reading.state, confidence: reading.confidence, reason: reading.reason, atMs: nowMs }
+      observationOf.set(reading.spaceId, mine)
+      const fused = fuseObservations({ ...(space?.observations ?? {}), [input.cameraId]: mine }, nowMs)
+      return { ...reading, state: fused.state, confidence: fused.confidence, reason: fused.reason }
+    })
+    const byId = new Map(stable.map((r) => [r.spaceId, r]))
+    const mustWrite = gate.shouldWrite(stable.map((r) => ({ spaceId: r.spaceId, occupied: r.state === 'occupied', confidence: r.confidence, state: r.state })))
 
-    const isContingency = USE_MOCK
-      ? mockLanes().find((l) => l.id === laneId)?.status === 'contingency'
-      : ((await this.getById(laneId))?.status === 'contingency')
+    const isContingency = !mustWrite
+      ? false
+      : USE_MOCK
+        ? mockLanes().find((l) => l.id === laneId)?.status === 'contingency'
+        : (await this.getById(laneId))?.status === 'contingency'
 
-    const occupiedCount = results.filter((r) => r.occupied).length
+    const occupiedCount = stable.filter((r) => r.state === 'occupied').length
+    const freeCount = stable.filter((r) => r.state === 'free').length
+    const unknownCount = stable.filter((r) => r.state === 'unknown').length
+    const toStatus = (state: SpaceReading3['state']): SpaceStatus =>
+      state === 'occupied' ? 'occupied' : state === 'free' ? 'available' : 'unknown'
 
-    if (USE_MOCK) {
+    if (!mustWrite) {
+      // Nada cambió: se conserva lo ya guardado y no se gasta cuota
+    } else if (USE_MOCK) {
       const next = mockSpaces().map((space) => {
         const result = byId.get(space.id)
         if (!result) return space
-        const detected = result.occupied ? 'occupied' : 'available'
+        const status = toStatus(result.state)
         return {
           ...space,
-          detectedStatus: detected as 'occupied' | 'available',
+          // «Indeterminado» no pisa el último estado detectado con certeza
+          ...(status !== 'unknown' && { detectedStatus: status as 'occupied' | 'available' }),
           confidence: result.confidence,
+          statusReason: result.reason,
+          ...(input.cameraId && observationOf.has(space.id)
+            ? { observations: { ...(space.observations ?? {}), [input.cameraId]: observationOf.get(space.id)! } }
+            : {}),
           // En contingencia la cámara sigue analizando, pero no pisa el estado manual
-          ...(isContingency
-            ? {}
-            : { status: detected as SpaceStatus, source: 'vision' as const, isManualOverride: false, lastUpdated }),
+          ...(isContingency ? {} : { status, source: 'vision' as const, isManualOverride: false, lastUpdated }),
         }
       })
       mockStore.set('spaces', next)
@@ -804,15 +926,22 @@ export const lanesService = {
       for (const { id } of mapped) {
         const result = byId.get(id)
         if (!result) continue
-        const detected = result.occupied ? 'occupied' : 'available'
+        const status = toStatus(result.state)
+        // «Indeterminado» no pisa el último estado detectado con certeza
+        const detected = status !== 'unknown' ? { detectedStatus: status } : {}
+        // Lectura de ESTA cámara (las demás cámaras escriben la suya en su propia clave)
+        const observation =
+          input.cameraId && observationOf.has(id) ? { [`observations.${input.cameraId}`]: observationOf.get(id)! } : {}
         batch.update(
           doc(database, SPACES, id),
           isContingency
-            ? { detectedStatus: detected, confidence: result.confidence }
+            ? { ...detected, ...observation, confidence: result.confidence, statusReason: result.reason }
             : {
-                status: detected,
-                detectedStatus: detected,
+                status,
+                ...detected,
+                ...observation,
                 confidence: result.confidence,
+                statusReason: result.reason,
                 source: 'vision',
                 isManualOverride: false,
                 lastUpdated,
@@ -834,11 +963,12 @@ export const lanesService = {
       })
     }
 
-    await analyticsRecord(laneId, occupiedCount, mapped.length)
+    if (mustWrite && mapped.length === allMapped.length) await analyticsRecord(laneId, occupiedCount, mapped.length)
 
     return {
       occupied: occupiedCount,
-      available: mapped.length - occupiedCount,
+      available: freeCount,
+      unknown: unknownCount,
       total: mapped.length,
       perSpace: true,
       misplaced: misplacedCreated,

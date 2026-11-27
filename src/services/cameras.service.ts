@@ -13,9 +13,9 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore'
-import { isDeviceStream } from '../core/cameraSources'
 import { BROWSER_MODEL_KEY, DEFAULT_MODEL_KEY, getModel } from '../core/models'
 import type { Camera, CameraConnectionType, CameraDiagnostics, CameraStatus } from '../types'
+import { containsCredentials } from '../core/cameraUrls'
 import { COLLECTIONS, USE_MOCK, generateId, nowIso, requireDb, stripUndefined } from './firestore.helpers'
 import { mockStore } from './mock.store'
 import { notificationsService } from './notifications.service'
@@ -27,6 +27,8 @@ export interface RegisterCameraInput {
   name: string
   laneId: string
   laneName: string
+  /** Zona del estacionamiento que cubre */
+  zone?: string
   streamUrl: string
   resolution?: string
   source?: 'python' | 'browser'
@@ -36,7 +38,6 @@ export interface RegisterCameraInput {
   modelKey?: string
   username?: string
   requiresPassword?: boolean
-  deviceLabel?: string
 }
 
 export function isCameraStale(camera: Camera, now = Date.now()): boolean {
@@ -73,10 +74,13 @@ export const camerasService = {
     if (!input.name.trim()) throw new Error('Ingresa un nombre para la cámara.')
     const streamUrl = input.streamUrl.trim()
     const isFile = /\.(mp4|avi|mov|mkv|webm)$/i.test(streamUrl)
-    if (!isDeviceStream(streamUrl) && !isFile && !/^(rtsp|https?):\/\//.test(streamUrl)) {
-      throw new Error(
-        'El flujo debe ser una cámara local, un archivo de video o una URL rtsp:// / http:// / https://',
-      )
+    // Nunca se guarda una contraseña ni un token en la base (van cifrados solo en la PC: vision/secret_store.py)
+    if (containsCredentials(streamUrl)) {
+      throw new Error('La dirección de la cámara no puede llevar usuario, contraseña ni tokens. Escríbalos en sus casillas.')
+    }
+    // Solo cámaras IP / DVR / NVR o un video de prueba (la webcam y el celular se retiraron)
+    if (!isFile && !/^(rtsp|https?):\/\//.test(streamUrl)) {
+      throw new Error('El flujo debe ser una URL rtsp:// / http:// / https:// de una cámara IP o un archivo de video.')
     }
 
     const source = input.source ?? 'python'
@@ -89,15 +93,15 @@ export const camerasService = {
       name: input.name.trim(),
       laneId: input.laneId,
       laneName: input.laneName,
+      zone: input.zone?.trim() || undefined,
       status: 'processing',
       streamUrl,
       resolution: input.resolution ?? '1280x720',
       model: model.label,
       modelKey: model.key,
-      connectionType: input.connectionType ?? (isDeviceStream(streamUrl) ? 'device' : 'ip'),
+      connectionType: input.connectionType ?? (isFile ? 'file' : /^rtsp:/i.test(streamUrl) ? 'rtsp' : 'ip'),
       username: input.username?.trim() || undefined,
       requiresPassword: input.requiresPassword,
-      deviceLabel: input.deviceLabel,
       source,
       lastConnection: nowIso(),
       processingStatus: 'Conectando…',
@@ -173,6 +177,8 @@ export const camerasService = {
     for (const camera of cameras) {
       if (camera.status === 'offline' || !isCameraStale(camera)) continue
       await this.setStatus(camera.id, 'offline', 'Sin conexión')
+      // Una cámara del navegador se «apaga» al cerrar la pestaña: es normal, no es una falla
+      if (camera.source === 'browser') continue
       await notificationsService.pushAlert(
         {
           title: 'Cámara desconectada',

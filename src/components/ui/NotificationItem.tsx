@@ -23,7 +23,7 @@ interface NotificationItemProps {
 export function NotificationItem({ notification, onMarkRead }: NotificationItemProps) {
   const content = (
     <Card
-      className={notification.read ? 'opacity-70' : 'border-l-4 border-l-primary'}
+      className={notification.read ? 'bg-surface-muted/60' : 'border-l-4 border-l-primary'}
       padding="sm"
     >
       <div className="flex items-start gap-3">
@@ -38,12 +38,12 @@ export function NotificationItem({ notification, onMarkRead }: NotificationItemP
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-medium text-ink text-sm">{notification.title}</h3>
+            <h2 className="font-medium text-ink text-sm">{notification.title}</h2>
             <Badge variant="neutral">{typeLabels[notification.type]}</Badge>
             {!notification.read && <Badge variant="primary">Nueva</Badge>}
           </div>
           <p className="text-sm text-text-secondary mt-0.5">{notification.message}</p>
-          <p className="text-xs text-text-secondary/70 mt-1">
+          <p className="text-xs text-text-secondary mt-1">
             {formatDate(notification.createdAt)}
           </p>
         </div>
