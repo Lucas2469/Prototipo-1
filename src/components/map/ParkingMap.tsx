@@ -40,7 +40,7 @@ function laneIcon(lane: Lane, selected: boolean) {
 
   return L.divIcon({
     className: '',
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid ${PALETTE.warmWhite};box-shadow:${ring}0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font:700 ${selected ? 15 : 13}px Inter,system-ui,sans-serif;">${label}</div>`,
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid ${PALETTE.warmWhite};box-shadow:${ring}0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font:700 ${selected ? 15 : 13}px var(--font-sans);">${label}</div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
