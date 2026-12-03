@@ -2,6 +2,7 @@ import { APP_NAME, APP_TAGLINE, APP_DESCRIPTION } from '../config/app'
 import { AppLogo } from '../components/layout/AppLogo'
 import { SiteFooter } from '../components/layout/SiteFooter'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { useSessionPreload } from '../contexts/AuthContext'
 import { ButtonLink } from '../components/ui/Button'
 import { PALETTE } from '../config/palette'
 import { ParkingScene3D } from '../components/brand/ParkingScene3D'
@@ -22,8 +23,12 @@ const steps = [
   },
 ]
 
+/** El formulario de acceso, descargado en segundo plano junto con Firebase */
+const preloadLoginPage = () => void import('./LoginPage')
+
 export function LandingPage() {
   useDocumentTitle('Inicio')
+  useSessionPreload(preloadLoginPage)
   return (
     <div className="min-h-dvh bg-dark text-white">
       <header className="relative overflow-hidden">

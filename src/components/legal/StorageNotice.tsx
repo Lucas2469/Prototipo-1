@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LEGAL_VERSION } from '../../config/legal'
 import { Button } from '../ui/Button'
-import { useAuth } from '../../contexts/AuthContext'
+import { useCurrentUserPassive } from '../../contexts/AuthContext'
 import { cn } from '../../utils/cn'
 
 const KEY = `aviso-almacenamiento-${LEGAL_VERSION}`
@@ -22,8 +22,9 @@ function seen(): boolean {
  */
 export function StorageNotice() {
   const [hidden, setHidden] = useState(seen)
-  // Con sesión iniciada, en el celular hay barra de navegación abajo: el aviso se apoya encima de ella
-  const { user } = useAuth()
+  // Con sesión iniciada, en el celular hay barra de navegación abajo: el aviso se apoya encima de ella.
+  // Lectura pasiva: en la portada el aviso no debe descargar Firebase.
+  const user = useCurrentUserPassive()
   if (hidden) return null
   const close = () => {
     try {

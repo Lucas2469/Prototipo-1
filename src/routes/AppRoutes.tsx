@@ -2,12 +2,13 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { AuthProvider } from '../contexts/AuthContext'
 import { ToastProvider } from '../contexts/ToastContext'
-import { AppShell } from '../components/layout/AppShell'
 import { ProtectedRoute, RoleRedirect } from './ProtectedRoute'
 import { StorageNotice } from '../components/legal/StorageNotice'
 import { AppLoader } from '../components/brand/AppLoader'
 // Las pantallas públicas también se cargan bajo demanda: la portada no descarga el formulario de
 // acceso ni el de registro, y el inicio de sesión no descarga la escena 3D de la portada.
+// El panel (barra lateral, notificaciones, datos en vivo) solo se descarga al entrar con sesión
+const AppShell = lazy(() => import('../components/layout/AppShell').then((m) => ({ default: m.AppShell })))
 const LandingPage = lazy(() => import('../pages/LandingPage').then((m) => ({ default: m.LandingPage })))
 const LoginPage = lazy(() => import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })))
 const RegisterPage = lazy(() => import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })))
