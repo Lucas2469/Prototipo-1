@@ -131,7 +131,7 @@ export function MisplacedVehiclesPage() {
   if (lanesLoading || reportsLoading || spacesLoading) return <ListPageSkeleton />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Vehículos mal estacionados"
         description="Detección de uso indebido de los espacios mediante visión artificial."
@@ -167,7 +167,7 @@ export function MisplacedVehiclesPage() {
                 min={1}
                 value={retentionDays}
                 onChange={(e) => setRetentionDays(Math.max(1, Number(e.target.value) || 1))}
-                className="mx-2 h-9 w-20 px-2 rounded-lg border border-border bg-surface text-ink"
+                className="mx-2 h-9 w-20 px-2 rounded-lg border border-control-border bg-surface text-ink"
                 aria-label="Días de conservación"
               />
               días
@@ -242,8 +242,10 @@ export function MisplacedVehiclesPage() {
                     <input
                       value={notes[report.id] ?? report.notes ?? ''}
                       onChange={(e) => setNotes((n) => ({ ...n, [report.id]: e.target.value }))}
-                      placeholder="Observación para la gestión interna (opcional)"
-                      className="flex-1 h-9 px-3 rounded-lg border border-border bg-surface text-ink text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      placeholder="Observación para la gestión interna (opcional)…"
+                      aria-label={`Observación interna del reporte de ${report.laneName}`}
+                      autoComplete="off"
+                      className="flex-1 h-9 px-3 rounded-lg border border-control-border bg-surface text-ink text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary"
                     />
                     {report.status === 'pending' && (
                       <Button size="sm" variant="outline" onClick={() => update(report, 'reviewed')}>

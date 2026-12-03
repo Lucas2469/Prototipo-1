@@ -86,7 +86,7 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader title="Perfil" description="Tu cuenta, preferencias de aviso y seguridad." />
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">

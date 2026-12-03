@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../../utils/cn'
 
@@ -15,7 +15,8 @@ export interface DropdownItem {
 }
 
 interface DropdownProps {
-  trigger: React.ReactNode
+  /** Un botón (p. ej. IconButton): recibe onClick, aria-haspopup y aria-expanded */
+  trigger: ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>
   items: DropdownItem[]
   align?: 'left' | 'right'
 }
@@ -34,6 +35,11 @@ export function Dropdown({ trigger, items, align = 'right' }: DropdownProps) {
   const menuRef = useRef<HTMLDivElement>(null)
 
   const close = useCallback(() => setOpen(false), [])
+  // Cierra y devuelve el foco al botón que abrió el menú (Escape, Tab o elegir una opción)
+  const closeAndFocusTrigger = useCallback(() => {
+    setOpen(false)
+    wrapRef.current?.querySelector<HTMLElement>('button')?.focus()
+  }, [])
 
   // Coloca el menú junto al botón (antes de pintar, sin parpadeo)
   useLayoutEffect(() => {
@@ -65,25 +71,38 @@ export function Dropdown({ trigger, items, align = 'right' }: DropdownProps) {
     const onScroll = (e: Event) => {
       if (menuRef.current?.contains(e.target as Node)) return
       const top = wrapRef.current?.getBoundingClientRect().top ?? startTop
-      if (Math.abs(top - startTop) > 1) close()
+      if (Math.abs(top - startTop) > 1) closeKeepingFocus()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
+      if (e.key === 'Escape') closeAndFocusTrigger()
+    }
+    // Al cerrar por scroll o cambio de tamaño: si el foco estaba en el menú, vuelve al botón
+    // (sin mover la vista); si no, el foco ya está en otro lado y no se toca
+    const closeKeepingFocus = () => {
+      const hadFocus = menuRef.current?.contains(document.activeElement) ?? false
+      setOpen(false)
+      if (hadFocus) wrapRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
     }
     document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', close)
+    window.addEventListener('resize', closeKeepingFocus)
     return () => {
       document.removeEventListener('mousedown', onMouseDown)
       document.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', close)
+      window.removeEventListener('resize', closeKeepingFocus)
     }
-  }, [open, close])
+  }, [open, close, closeAndFocusTrigger])
 
   // Flechas arriba/abajo para recorrer las opciones
   const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Tab') {
+      // El menú vive en un portal al final de <body>: sin esto, Tab saltaría fuera de la página
+      e.preventDefault()
+      closeAndFocusTrigger()
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     const buttons = Array.from(
@@ -97,7 +116,13 @@ export function Dropdown({ trigger, items, align = 'right' }: DropdownProps) {
 
   return (
     <div ref={wrapRef} className="relative inline-block">
-      <div onClick={() => setOpen((v) => !v)}>{trigger}</div>
+      {isValidElement(trigger)
+        ? cloneElement(trigger, {
+            onClick: () => setOpen((v) => !v),
+            'aria-haspopup': 'menu',
+            'aria-expanded': open,
+          })
+        : trigger}
       {open &&
         createPortal(
           <div
@@ -106,7 +131,7 @@ export function Dropdown({ trigger, items, align = 'right' }: DropdownProps) {
             tabIndex={-1}
             onKeyDown={onMenuKeyDown}
             style={{ position: 'fixed', top: 0, left: 0 }}
-            className="z-(--z-menu) min-w-[220px] max-w-[300px] py-1 bg-surface rounded-xl neu-raised-sm animate-fade-in outline-none"
+            className="z-(--z-menu) min-w-[220px] max-w-[300px] py-1 glass-strong rounded-xl animate-fade-in outline-none"
           >
             {items.map((item) => (
               <div key={item.label}>
@@ -118,10 +143,10 @@ export function Dropdown({ trigger, items, align = 'right' }: DropdownProps) {
                   title={item.hint}
                   onClick={() => {
                     item.onClick()
-                    close()
+                    closeAndFocusTrigger()
                   }}
                   className={cn(
-                    'w-full px-3 py-2 text-left text-sm transition-colors flex items-center gap-2.5 focus:outline-none',
+                    'w-full px-3 py-2 text-left text-sm transition-colors flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
                     item.variant === 'danger'
                       ? 'text-danger hover:bg-danger/5 focus:bg-danger/5'
                       : 'text-ink hover:bg-surface-muted focus:bg-surface-muted',

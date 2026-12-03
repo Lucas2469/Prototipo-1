@@ -1045,7 +1045,7 @@ export function CameraConnectPage() {
   }, [])
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Conectar cámara"
         description="Detecta vehículos desde el navegador y sincroniza la ocupación, sin necesidad de Python."
@@ -1163,7 +1163,7 @@ export function CameraConnectPage() {
                     id={`conexion-panel-${method}`}
                     aria-labelledby={`conexion-tab-${method}`}
                     tabIndex={0}
-                    className="mt-4 rounded-2xl neu-inset-sm p-4 animate-fade-in"
+                    className="mt-4 rounded-2xl bg-ink/4 ring-1 ring-inset ring-ink/8 p-4 animate-fade-in"
                   >
                     {method === 'file' && (
                       <div className="space-y-2">
@@ -1342,7 +1342,7 @@ export function CameraConnectPage() {
               }
             />
             {loadingLanes ? (
-              <LoadingState message="Cargando carriles..." />
+              <LoadingState message="Cargando carriles…" />
             ) : (
               <ul className="space-y-2">
                 {sortedLanes.map((lane) => {

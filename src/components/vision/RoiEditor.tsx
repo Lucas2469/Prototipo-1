@@ -646,7 +646,7 @@ export function RoiEditor({
                     disabled={readOnly}
                     value={Math.round(selectedRoi[field] * 1000) / 10}
                     onChange={(event) => updateField(selectedSpace.id, field, event.target.value)}
-                    className="mt-1 w-full h-8 px-2 rounded border border-border bg-surface text-ink text-xs"
+                    className="mt-1 w-full h-8 px-2 rounded border border-control-border bg-surface text-ink text-xs"
                   />
                 </label>
               ))}

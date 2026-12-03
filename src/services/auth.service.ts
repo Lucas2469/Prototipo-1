@@ -7,6 +7,8 @@
  */
 
 import {
+  browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   getAdditionalUserInfo,
@@ -14,6 +16,7 @@ import {
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -24,6 +27,7 @@ import {
 import { doc, getDoc } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from '../config/firebase'
 import { authErrorMessage, validatePassword } from '../core/validation'
+import { persistenceKind } from '../core/sessionPersistence'
 import type { RegistrationInput } from '../core/validation'
 import { MOCK_USERS } from '../mock/data'
 import type { AppUser, UserRole } from '../types'
@@ -69,9 +73,14 @@ async function fetchUserProfile(uid: string): Promise<AppUser | null> {
 export const authService = {
   isConfigured: isFirebaseConfigured,
 
-  async login(email: string, password: string): Promise<AppUser> {
+  /** remember = false: la sesión se cierra al cerrar la pestaña (casilla «Recordarme») */
+  async login(email: string, password: string, remember = true): Promise<AppUser> {
     if (isFirebaseConfigured && auth) {
       try {
+        await setPersistence(
+          auth,
+          persistenceKind(remember) === 'local' ? browserLocalPersistence : browserSessionPersistence,
+        )
         const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
         const profile = await fetchUserProfile(credential.user.uid)
         if (!profile) {
@@ -120,6 +129,9 @@ export const authService = {
     // Mientras se crea el perfil, el listener de sesión no debe tratar "sin perfil todavía" como "sin sesión"
     registering = true
     try {
+      // Google no tiene casilla «Recordarme»: sesión persistente siempre, aunque un inicio de sesión
+      // anterior en esta pestaña la haya dejado solo para la pestaña
+      await setPersistence(auth, browserLocalPersistence)
       const provider = new GoogleAuthProvider()
       provider.setCustomParameters({ prompt: 'select_account' })
       const credential = await signInWithPopup(auth, provider)

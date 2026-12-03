@@ -56,7 +56,7 @@ export function CamerasPage() {
   if (lanesLoading || camerasLoading || spacesLoading) return <CardGridSkeleton />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Cámaras"
         description="Estado de conexión y mapeo de las cámaras que alimentan la detección."

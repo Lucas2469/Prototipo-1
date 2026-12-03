@@ -4,6 +4,7 @@ import type { Lane } from '../../types'
 import { formatCurrency, formatDistance } from '../../utils/cn'
 import { LaneStatusBadge } from '../ui/StatusBadge'
 import { Card } from '../ui/Card'
+import { cn } from '../../utils/cn'
 
 interface LaneCardProps {
   lane: Lane
@@ -22,7 +23,7 @@ export function LaneCard({ lane, distanceKm, compact = false, onSelect, selected
 
   if (compact) {
     return (
-      <Card hover className="animate-fade-in">
+      <Card hover={!!onSelect} className={cn('relative', onSelect && 'cursor-pointer', selected && 'ring-2 ring-primary')}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -32,7 +33,8 @@ export function LaneCard({ lane, distanceKm, compact = false, onSelect, selected
                     type="button"
                     onClick={onSelect}
                     aria-pressed={selected}
-                    className="max-w-full truncate rounded text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    // El ::after cubre toda la tarjeta: clic en cualquier parte = elegir el carril (un solo control)
+                    className="max-w-full truncate rounded text-left hover:text-primary focus-visible:outline-none after:absolute after:inset-0 after:z-10 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-primary"
                   >
                     {lane.name}
                     <span className="sr-only">: ver en el mapa</span>
@@ -69,7 +71,7 @@ export function LaneCard({ lane, distanceKm, compact = false, onSelect, selected
   }
 
   return (
-    <Card hover className="animate-fade-in">
+    <Card>
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -93,7 +95,7 @@ export function LaneCard({ lane, distanceKm, compact = false, onSelect, selected
 
       <div className="grid grid-cols-3 gap-4 mt-4">
         <div>
-          <p className="text-2xl font-bold text-primary">{lane.availableSpaces}</p>
+          <p className="text-2xl font-bold text-success">{lane.availableSpaces}</p>
           <p className="text-xs text-text-secondary">Disponibles</p>
         </div>
         <div>

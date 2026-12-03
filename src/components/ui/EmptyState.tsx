@@ -40,7 +40,7 @@ export function EmptyState({
   )
 }
 
-export function LoadingState({ message = 'Cargando...' }: { message?: string }) {
+export function LoadingState({ message = 'Cargando…' }: { message?: string }) {
   return (
     <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-12 gap-3">
       <RefreshCw className="h-8 w-8 text-primary animate-spin" aria-hidden="true" />

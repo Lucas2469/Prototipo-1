@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
+import { useUnreadCount } from '../../hooks/useLiveData'
 import { NAV_ITEMS } from '../../config/navigation'
 import { PageSkeleton } from '../ui/Skeleton'
 import { AppLoader } from '../brand/AppLoader'
@@ -26,6 +27,8 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null)
   const firstRender = useRef(true)
   const [announcement, setAnnouncement] = useState('')
+  // Una sola suscripción a las notificaciones para la barra superior y la inferior
+  const unreadCount = useUnreadCount()
 
   // Al cambiar de pantalla: actualiza el título, anuncia el cambio y lleva el foco al contenido
   useEffect(() => {
@@ -52,14 +55,18 @@ export function AppShell() {
   }
 
   return (
-    <div className="min-h-dvh flex bg-surface-muted">
+    <div className="min-h-dvh flex">
+      {/* Fondo de luces en movimiento detrás de las tarjetas de vidrio */}
+      <div className="aurora" aria-hidden="true">
+        <span />
+      </div>
       <LegalConsentGate />
       <a href="#contenido-principal" className="skip-link">
         Saltar al contenido
       </a>
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0">
-        <Header />
+        <Header unreadCount={unreadCount} />
         <main
           id="contenido-principal"
           ref={mainRef}
@@ -74,7 +81,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
-      <BottomNav onMenuClick={() => setSidebarOpen(true)} />
+      <BottomNav unreadCount={unreadCount} onMenuClick={() => setSidebarOpen(true)} />
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>

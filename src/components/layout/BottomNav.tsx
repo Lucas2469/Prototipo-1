@@ -1,7 +1,6 @@
 import { Bell, Camera, LayoutDashboard, Map, Menu, User, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { useUnreadCount } from '../../hooks/useLiveData'
 import { cn } from '../../utils/cn'
 
 interface Destination {
@@ -24,22 +23,21 @@ const DRIVER: Destination[] = [
 ]
 
 const itemBase =
-  'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-14 rounded-2xl px-1 text-[11px] font-medium transition-all duration-(--duration-base) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+  'flex flex-1 flex-col items-center justify-center gap-0.5 min-h-14 rounded-2xl px-1 text-[11px] font-medium transition-[color,box-shadow] duration-(--duration-base) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
 
 /**
  * Barra inferior del celular: los 3 o 4 destinos más usados + «Menú», que abre el mismo menú
  * lateral de la web. Máximo cinco opciones a la vista (ley de Hick); el resto, dentro del menú.
  */
-export function BottomNav({ onMenuClick }: { onMenuClick: () => void }) {
+export function BottomNav({ unreadCount: unread, onMenuClick }: { unreadCount: number; onMenuClick: () => void }) {
   const { user } = useAuth()
-  const unread = useUnreadCount()
   if (!user) return null
   const items = user.role === 'conductor' ? DRIVER : ADMIN
 
   return (
     <nav
       aria-label="Navegación rápida"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-(--z-header) bg-surface rounded-t-3xl shadow-[0_-10px_20px_-12px_var(--neu-dark)] px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-(--z-header) glass-bar-up rounded-t-3xl px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <ul className="flex items-stretch gap-1">
         {items.map(({ label, path, icon: Icon }) => (

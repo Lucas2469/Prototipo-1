@@ -56,7 +56,7 @@ export function Tabs({ tabs, activeTab, onChange, className, idPrefix, label }: 
           onClick={() => onChange(tab.id)}
           onKeyDown={(event) => onKeyDown(event, index)}
           className={cn(
-            'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all duration-200',
+            'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-200',
             activeTab === tab.id
               ? 'bg-surface text-ink neu-raised-xs'
               : 'text-text-secondary hover:text-ink',

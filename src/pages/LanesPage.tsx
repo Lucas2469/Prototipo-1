@@ -107,7 +107,7 @@ export function LanesPage() {
   if (loading) return <CardGridSkeleton label="Cargando carriles" />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Carriles"
         description="Gestión de carriles de estacionamiento tarifado."
@@ -123,7 +123,7 @@ export function LanesPage() {
         <SearchBar
           value={search}
           onChange={setSearch}
-          placeholder="Buscar carriles..."
+          placeholder="Buscar carriles…"
           className="max-w-sm"
         />
       </div>

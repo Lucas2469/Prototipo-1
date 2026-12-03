@@ -11,7 +11,7 @@ interface SearchBarProps {
 export function SearchBar({
   value,
   onChange,
-  placeholder = 'Buscar...',
+  placeholder = 'Buscar…',
   className,
 }: SearchBarProps) {
   return (
@@ -28,7 +28,7 @@ export function SearchBar({
         className={cn(
           'w-full h-10 pl-9 pr-3 rounded-xl border border-control-border bg-surface-muted text-sm text-ink neu-inset-sm',
           'placeholder:text-text-secondary transition-colors duration-200',
-          'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary',
         )}
         aria-label={placeholder}
       />

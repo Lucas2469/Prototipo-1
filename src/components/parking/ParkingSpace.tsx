@@ -31,7 +31,7 @@ export function ParkingSpace({
     <Component
       onClick={onClick}
       className={cn(
-        'relative flex flex-col items-center justify-center rounded-lg border-2 font-medium transition-all duration-200',
+        'relative flex flex-col items-center justify-center rounded-lg border-2 font-medium transition-[transform,box-shadow] duration-200',
         config.bgColor,
         config.borderColor,
         config.color,
@@ -67,6 +67,7 @@ export function ParkingSpaceGrid({
   selectedIds?: string[]
   size?: 'sm' | 'md'
 }) {
+  const selected = new Set(selectedIds)
   return (
     <div className="flex flex-wrap gap-2">
       {spaces.map((space) => (
@@ -76,7 +77,7 @@ export function ParkingSpaceGrid({
           status={space.status}
           manual={space.source === 'manual'}
           reason={space.source === 'manual' ? undefined : space.statusReason}
-          selected={selectedIds?.includes(space.id)}
+          selected={selected.has(space.id)}
           size={size}
           onClick={onSpaceClick ? () => onSpaceClick(space.id) : undefined}
         />

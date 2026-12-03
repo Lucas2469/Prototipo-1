@@ -20,7 +20,7 @@ export function LoginPage() {
   const [searchParams] = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(false)
+  const [remember, setRemember] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -45,7 +45,7 @@ export function LoginPage() {
 
     setLoading(true)
     try {
-      await login(email.trim(), password)
+      await login(email.trim(), password, remember)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al iniciar sesión.')
     } finally {
@@ -67,7 +67,9 @@ export function LoginPage() {
             backgroundSize: '30px 30px',
           }}
         />
-        <div className="relative text-center max-w-md animate-fade-in">
+        <div className="glow-orb h-96 w-96 -left-20 -top-10 bg-primary-light" aria-hidden="true" />
+        <div className="glow-orb h-80 w-80 -right-10 bottom-0 bg-info/60 [animation-delay:-7s]" aria-hidden="true" />
+        <div className="relative text-center max-w-md animate-fade-in glass-dark rounded-3xl px-10 py-12">
           <AppLogo size="lg" showText={false} className="mx-auto mb-6" inverted />
           <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
           <p className="text-white/60 leading-relaxed">
@@ -78,13 +80,16 @@ export function LoginPage() {
       </div>
 
       {/* Panel derecho — formulario */}
-      <div className="flex-1 flex items-center justify-center p-6 bg-surface-muted">
-        <div className="w-full max-w-md animate-fade-in">
+      <div className="relative flex-1 flex items-center justify-center overflow-hidden p-6">
+        {/* Luces muy suaves detrás del formulario de vidrio */}
+        <div className="glow-orb h-80 w-80 -right-16 top-0 bg-primary-light/50" aria-hidden="true" />
+        <div className="glow-orb h-72 w-72 -left-10 bottom-0 bg-info/25 [animation-delay:-9s]" aria-hidden="true" />
+        <div className="relative w-full max-w-md page-enter">
           <div className="lg:hidden mb-8 flex justify-center">
             <AppLogo size="md" />
           </div>
 
-          <Card padding="lg">
+          <Card padding="lg" variant="glass">
             <h1 className="text-2xl font-bold text-ink mb-1">Iniciar sesión</h1>
             <p className="text-sm text-text-secondary mb-6">
               Ingresa tus credenciales para acceder al sistema.
@@ -116,7 +121,7 @@ export function LoginPage() {
                     type="checkbox"
                     checked={remember}
                     onChange={(e) => setRemember(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                    className="h-4 w-4 rounded border-control-border accent-primary"
                   />
                   <span className="text-sm text-text-secondary">Recordarme</span>
                 </label>
@@ -148,7 +153,7 @@ export function LoginPage() {
           </Card>
 
           {!authService.isConfigured && (
-            <Card className="mt-4" padding="sm">
+            <Card className="mt-4" padding="sm" variant="glass">
               <p className="text-xs font-medium text-text-secondary mb-2 px-1">
                 Credenciales de demostración (modo desarrollo):
               </p>
@@ -161,7 +166,7 @@ export function LoginPage() {
                       setEmail(cred.email)
                       setPassword(cred.password)
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs hover:bg-surface-muted transition-colors"
+                    className="w-full min-h-10 text-left px-3 py-2 rounded-lg text-xs hover:bg-ink/6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <span className="font-medium text-ink">{ROLE_LABELS[cred.role]}</span>
                     <span className="text-text-secondary block">{cred.email}</span>

@@ -101,7 +101,7 @@ export function SchedulesPage() {
 
   if (lanes.length === 0) {
     return (
-      <div className="animate-fade-in">
+      <div>
         <PageHeader title="Horarios" description="Horarios de atención de cada carril." />
         <EmptyState
           icon={<Clock className="h-7 w-7" />}
@@ -113,7 +113,7 @@ export function SchedulesPage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Horarios"
         description="Horarios de atención de cada carril del estacionamiento tarifado."

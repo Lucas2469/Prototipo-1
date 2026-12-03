@@ -13,28 +13,39 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   fullWidth?: boolean
 }
 
+/*
+ * Reglas de uso (jerarquía visual):
+ *  - primary: UNA acción principal por pantalla o diálogo (guardar, crear, continuar).
+ *  - secondary/outline: acciones alternativas al lado de la principal.
+ *  - ghost: acciones de bajo peso (cancelar, volver, filtros).
+ *  - danger: solo acciones destructivas, y siempre con confirmación.
+ * Al pasar el puntero el botón sube 1 px; al pulsarlo se hunde: así se percibe como "presionable".
+ */
 const variants: Record<ButtonVariant, string> = {
   primary:
-    'bg-primary text-on-primary hover:bg-primary-dark neu-raised-sm active:neu-inset-sm active:translate-y-px',
+    'bg-primary text-on-primary hover:bg-primary-dark neu-raised-sm hover:-translate-y-px active:neu-inset-sm active:translate-y-px',
   secondary:
-    'bg-dark text-white hover:bg-dark-secondary neu-raised-sm active:neu-inset-sm active:translate-y-px',
-  ghost: 'bg-transparent text-ink hover:bg-surface-muted active:neu-inset-sm',
+    'bg-dark text-white hover:bg-dark-secondary neu-raised-sm hover:-translate-y-px active:neu-inset-sm active:translate-y-px',
+  ghost: 'bg-transparent text-ink hover:bg-ink/6 active:neu-inset-sm',
   danger:
-    'bg-danger text-on-danger hover:bg-danger/90 neu-raised-sm active:neu-inset-sm active:translate-y-px',
+    'bg-danger text-on-danger hover:bg-danger/90 neu-raised-sm hover:-translate-y-px active:neu-inset-sm active:translate-y-px',
   outline:
-    'bg-surface text-ink neu-raised-xs hover:text-primary active:neu-inset-sm active:translate-y-px',
+    'bg-surface text-ink neu-raised-xs hover:text-primary hover:-translate-y-px active:neu-inset-sm active:translate-y-px',
 }
 
+// Alturas mínimas: 36 px (sm) y 40 px (md) para tocar sin errores; el texto nunca baja de 13 px.
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5',
+  sm: 'h-9 px-3 text-[13px] gap-1.5',
   md: 'h-10 px-4 text-sm gap-2',
   lg: 'h-12 px-6 text-base gap-2',
 }
 
 const baseClasses = [
-  'inline-flex items-center justify-center rounded-lg font-medium transition-all duration-(--duration-base)',
-  'disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:active:translate-y-0',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+  'inline-flex items-center justify-center rounded-lg font-medium whitespace-nowrap select-none',
+  'transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-(--duration-base) ease-(--ease-standard)',
+  'disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:translate-y-0 disabled:hover:translate-y-0',
+  'aria-busy:cursor-progress',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
 ].join(' ')
 
 /** Clases de un botón, para aplicarlas a un enlace (un <a> no debe contener un <button>) */
@@ -75,6 +86,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     <button
       ref={ref}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={buttonClasses({ variant, size, fullWidth, className })}
       {...props}
     >

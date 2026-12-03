@@ -113,7 +113,7 @@ export function SpacesPage() {
   if (loading) return <TablePageSkeleton label="Cargando espacios" columns={5} />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Espacios"
         description="Gestión y visualización de espacios de estacionamiento."
@@ -129,7 +129,7 @@ export function SpacesPage() {
         <SearchBar
           value={search}
           onChange={setSearch}
-          placeholder="Buscar espacios..."
+          placeholder="Buscar espacios…"
           className="max-w-sm"
         />
         <Select

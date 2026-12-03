@@ -14,7 +14,7 @@ import type { AppUser } from '../types'
 interface AuthContextValue {
   user: AppUser | null
   loading: boolean
-  login: (email: string, password: string) => Promise<AppUser>
+  login: (email: string, password: string, remember?: boolean) => Promise<AppUser>
   loginWithGoogle: () => Promise<AppUser>
   register: (input: RegistrationInput) => Promise<AppUser>
   logout: () => Promise<void>
@@ -36,8 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const appUser = await authService.login(email, password)
+  const login = useCallback(async (email: string, password: string, remember?: boolean) => {
+    const appUser = await authService.login(email, password, remember)
     setUser(appUser)
     return appUser
   }, [])

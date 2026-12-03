@@ -1,6 +1,5 @@
 import { Bell, Moon, Sun } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useUnreadCount } from '../../hooks/useLiveData'
 import { cn } from '../../utils/cn'
 import { useTheme } from '../../contexts/ThemeContext'
 import { AlertBadge } from '../ui/StatusBadge'
@@ -8,19 +7,21 @@ import { IconButton } from '../ui/IconButton'
 import { AppLogo } from './AppLogo'
 
 interface HeaderProps {
+  /** Notificaciones sin leer (AppShell mantiene la única suscripción) */
+  unreadCount: number
   title?: string
   className?: string
 }
 
-export function Header({ title, className }: HeaderProps) {
-  const unreadCount = useUnreadCount()
+export function Header({ unreadCount, title, className }: HeaderProps) {
   const { theme, toggleTheme } = useTheme()
 
   return (
     <header
       className={cn(
         'sticky top-0 z-(--z-header) flex items-center justify-between gap-4',
-        'h-16 px-4 lg:px-6 bg-surface shadow-(--shadow-neu-bar)',
+        // Vidrio: el contenido se ve difuminado al pasar por debajo de la barra
+        'h-16 px-4 lg:px-6 glass-bar',
         className,
       )}
     >
@@ -46,7 +47,7 @@ export function Header({ title, className }: HeaderProps) {
               ? `Notificaciones: ${unreadCount} sin leer`
               : 'Notificaciones: no tienes pendientes'
           }
-          className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary hover:text-ink hover:neu-raised-xs active:neu-inset-sm transition-[color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <Bell className="h-5 w-5" aria-hidden="true" />
           <span className="absolute -top-1 -right-1" aria-hidden="true">

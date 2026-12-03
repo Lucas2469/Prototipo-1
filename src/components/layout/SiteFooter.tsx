@@ -3,7 +3,7 @@ import { APP_NAME, PROJECT_INFO } from '../../config/app'
 import { cn } from '../../utils/cn'
 
 const LINKS = [
-  { label: 'Características', href: '/#caracteristicas', internal: false },
+  { label: 'Cómo funciona', href: '/#como-funciona', internal: false },
   { label: 'Iniciar sesión', href: '/login', internal: true },
   { label: 'Crear cuenta', href: '/register', internal: true },
   { label: 'Privacidad', href: '/privacidad', internal: true },

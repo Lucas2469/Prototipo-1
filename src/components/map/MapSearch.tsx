@@ -168,14 +168,14 @@ export function MapSearch({ onSelect, onClear, lanes, placeholder = 'Buscar call
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          className="h-10 w-full rounded-xl border border-control-border bg-surface pl-9 pr-9 text-sm text-ink shadow-md placeholder:text-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          className="h-10 w-full rounded-xl border border-control-border bg-surface pl-9 pr-9 text-sm text-ink shadow-md placeholder:text-text-secondary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
         <div className="absolute right-2 top-1/2 -translate-y-1/2">
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin text-text-secondary" aria-label="Buscando" />
           ) : text ? (
-            <button type="button" onClick={clear} aria-label="Borrar búsqueda" className="rounded p-0.5 text-text-secondary hover:text-ink">
-              <X className="h-4 w-4" />
+            <button type="button" onClick={clear} aria-label="Borrar búsqueda" className="-mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary hover:bg-ink/10 hover:text-ink">
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
         </div>

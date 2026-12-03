@@ -1,10 +1,13 @@
 import { useEffect, useMemo } from 'react'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
   BarChart3,
   Camera,
   Car,
+  Info,
+  OctagonAlert,
   ParkingCircle,
   TrendingUp,
 } from 'lucide-react'
@@ -35,9 +38,34 @@ import { authService } from '../services/auth.service'
 import { formatDate } from '../utils/cn'
 import { CHART_GRID, CHART_AXIS, TOOLTIP_PROPS } from '../config/chartTheme'
 import { DashboardSkeleton } from '../components/ui/PageSkeletons'
+import type { SystemAlert } from '../types'
 
+
+/** La severidad no puede ir solo en el color (WCAG 1.4.1): cada una tiene su forma y su texto */
+const SEVERITY_LABEL: Record<SystemAlert['severity'], string> = {
+  critical: 'Crítica',
+  warning: 'Advertencia',
+  info: 'Información',
+}
+const SEVERITY_ICON: Record<SystemAlert['severity'], { icon: typeof Info; color: string }> = {
+  critical: { icon: OctagonAlert, color: 'text-danger' },
+  warning: { icon: AlertTriangle, color: 'text-warning' },
+  info: { icon: Info, color: 'text-primary' },
+}
+
+function SeverityIcon({ severity, pending }: { severity: SystemAlert['severity']; pending: boolean }) {
+  const { icon: Icon, color } = SEVERITY_ICON[severity]
+  return (
+    <span className={`relative mt-0.5 shrink-0 ${color}`} aria-hidden="true">
+      <Icon className="h-4 w-4" />
+      {/* Pendiente: un punto que late en la esquina */}
+      {pending && <span className="live-dot absolute -right-1 -top-1 h-2 w-2 rounded-full bg-current" />}
+    </span>
+  )
+}
 
 export function DashboardPage() {
+  const reduceMotion = useReducedMotion()
   const { user } = useAuth()
   const { lanes, loading: lanesLoading } = useScopedLanesState()
   const { cameras, loading: camerasLoading } = useCamerasState()
@@ -46,13 +74,14 @@ export function DashboardPage() {
   const { samples } = useOccupancyHistory(7)
 
   const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
+  const laneIdSet = useMemo(() => new Set(laneIds), [laneIds])
   const scopedCameras = useMemo(
-    () => cameras.filter((c) => laneIds.includes(c.laneId)),
-    [cameras, laneIds],
+    () => cameras.filter((c) => laneIdSet.has(c.laneId)),
+    [cameras, laneIdSet],
   )
   const scopedAlerts = useMemo(
-    () => alerts.filter((a) => !a.laneId || laneIds.includes(a.laneId)),
-    [alerts, laneIds],
+    () => alerts.filter((a) => !a.laneId || laneIdSet.has(a.laneId)),
+    [alerts, laneIdSet],
   )
 
   // Marca como desconectadas las cámaras que dejaron de enviar latidos
@@ -69,7 +98,7 @@ export function DashboardPage() {
   const totalSpaces = lanes.reduce((acc, l) => acc + l.totalSpaces, 0)
   const pendingAlerts = scopedAlerts.filter((a) => a.status === 'pending').length
   const pendingMisplaced = misplaced.filter(
-    (r) => laneIds.includes(r.laneId) && r.status === 'pending',
+    (r) => laneIdSet.has(r.laneId) && r.status === 'pending',
   ).length
 
   const hourly = useMemo(() => {
@@ -86,6 +115,8 @@ export function DashboardPage() {
     }))
   }, [samples, laneIds])
 
+  const hasHourly = hourly.some((h) => h.hoy !== undefined || h.promedio > 0)
+
   const utilization = lanes.map((lane) => ({
     laneName: lane.name.replace('Carril ', ''),
     ocupacion: laneOccupancyRate(lane),
@@ -94,7 +125,7 @@ export function DashboardPage() {
   if (lanesLoading || camerasLoading || alertsLoading || misplacedLoading) return <DashboardSkeleton />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Dashboard"
         description={
@@ -111,7 +142,8 @@ export function DashboardPage() {
         </Alert>
       )}
 
-      <div className="stagger grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      {/* Los indicadores caen en cascada girando en 3D */}
+      <div className="stagger-3d grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Carriles"
           value={lanes.length}
@@ -121,20 +153,33 @@ export function DashboardPage() {
         <StatCard
           title="Espacios disponibles"
           value={available}
+          progress={totalSpaces > 0 ? (available / totalSpaces) * 100 : 0}
           accent="success"
           subtitle="Detectados en este momento"
           icon={<Car className="h-5 w-5" />}
         />
-        <StatCard title="Espacios ocupados" value={occupied} accent="danger" icon={<Car className="h-5 w-5" />} />
+        <StatCard
+          title="Espacios ocupados"
+          value={occupied}
+          progress={totalSpaces > 0 ? (occupied / totalSpaces) * 100 : 0}
+          accent="danger"
+          icon={<Car className="h-5 w-5" />}
+        />
         <StatCard
           title="Tasa de ocupación"
           value={`${occupancyRate(occupied, available + occupied)}%`}
+          progress={occupancyRate(occupied, available + occupied)}
           subtitle="Sobre espacios con información"
           icon={<TrendingUp className="h-5 w-5" />}
         />
         <StatCard
           title="Cámaras en línea"
           value={`${scopedCameras.filter((c) => c.status === 'online').length}/${scopedCameras.length}`}
+          progress={
+            scopedCameras.length > 0
+              ? (scopedCameras.filter((c) => c.status === 'online').length / scopedCameras.length) * 100
+              : 0
+          }
           accent="success"
           icon={<Camera className="h-5 w-5" />}
         />
@@ -156,13 +201,20 @@ export function DashboardPage() {
       <div className="grid lg:grid-cols-2 gap-6 mb-6">
         <Card>
           <CardHeader title="Ocupación por hora" description="Hoy frente al promedio de los últimos 7 días." />
+          <div className="relative">
+          {!hasHourly && (
+            <p className="absolute inset-0 z-10 flex items-center justify-center text-center text-sm text-text-secondary px-8">
+              Todavía no hay registros de ocupación por hora. Se llenará a medida que las cámaras envíen detecciones.
+            </p>
+          )}
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={hourly}>
               <defs>
                 <linearGradient id="dashGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.25} />
+                  <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.45} />
                   <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
                 </linearGradient>
+
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
               <XAxis dataKey="hour" tick={{ fontSize: 12, fill: CHART_AXIS }} stroke={CHART_GRID} />
@@ -170,6 +222,7 @@ export function DashboardPage() {
               <Tooltip {...TOOLTIP_PROPS} />
               <Legend />
               <Area
+                isAnimationActive={!reduceMotion}
                 type="monotone"
                 dataKey="hoy"
                 name="Hoy"
@@ -177,23 +230,34 @@ export function DashboardPage() {
                 strokeWidth={2}
                 fill="url(#dashGrad)"
                 connectNulls
+                animationDuration={1200}
+                animationEasing="ease-out"
               />
               <Line
+                isAnimationActive={!reduceMotion}
                 type="monotone"
                 dataKey="promedio"
                 name="Promedio 7 días"
                 stroke="var(--color-ink)"
                 strokeDasharray="4 4"
                 dot={false}
+                animationDuration={1400}
               />
             </AreaChart>
           </ResponsiveContainer>
+          </div>
         </Card>
 
         <Card>
           <CardHeader title="Ocupación actual por carril" description="Porcentaje de espacios ocupados ahora mismo." />
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={utilization} layout="vertical" margin={{ left: 10 }}>
+              <defs>
+                <linearGradient id="barGradLane" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="var(--color-primary)" stopOpacity={0.45} />
+                  <stop offset="100%" stopColor="var(--color-primary)" stopOpacity={1} />
+                </linearGradient>
+              </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} horizontal={false} />
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: CHART_AXIS }} stroke={CHART_GRID} unit="%" />
               <YAxis
@@ -204,7 +268,16 @@ export function DashboardPage() {
                 width={130}
               />
               <Tooltip {...TOOLTIP_PROPS} />
-              <Bar dataKey="ocupacion" name="Ocupación" fill="var(--color-primary)" radius={[0, 4, 4, 0]} isAnimationActive={false} />
+              {/* Las barras crecen desde cero al entrar y se deslizan cuando cambia la ocupación en vivo */}
+              <Bar
+                isAnimationActive={!reduceMotion}
+                dataKey="ocupacion"
+                name="Ocupación"
+                fill="url(#barGradLane)"
+                radius={[0, 6, 6, 0]}
+                animationDuration={1100}
+                animationEasing="ease-out"
+              />
             </BarChart>
           </ResponsiveContainer>
         </Card>
@@ -218,8 +291,16 @@ export function DashboardPage() {
           />
           <ul className="divide-y divide-border">
             {scopedCameras.map((camera) => (
-              <li key={camera.id} className="flex items-center gap-3 py-2.5">
-                <Camera className="h-4 w-4 text-text-secondary shrink-0" />
+              <li key={camera.id} className="flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg">
+                <span className="relative shrink-0" aria-hidden="true">
+                  <Camera className="h-4 w-4 text-text-secondary" />
+                  {/* Punto vivo: verde late si transmite, rojo late si se cayó */}
+                  <span
+                    className={`${camera.status === 'offline' ? 'live-dot ' : ''}absolute -right-1 -top-1 h-2 w-2 rounded-full ${
+                      camera.status === 'online' ? 'bg-success' : camera.status === 'offline' ? 'bg-danger' : 'bg-unknown'
+                    }`}
+                  />
+                </span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-medium text-ink truncate">{camera.name}</span>
                   <span className="block text-xs text-text-secondary truncate">{camera.laneName}</span>
@@ -246,21 +327,16 @@ export function DashboardPage() {
             title="Eventos recientes"
             action={<Link to="/alerts" className="text-sm text-primary">Ver alertas</Link>}
           />
-          <ul className="space-y-2">
+          <ul className="space-y-1">
             {scopedAlerts.slice(0, 6).map((alert) => (
               <li key={alert.id}>
-                <Link to={alert.link ?? '/alerts'} className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-surface-muted">
-                  <span
-                    className={`mt-1 h-2.5 w-2.5 rounded-full shrink-0 ${
-                      alert.severity === 'critical'
-                        ? 'bg-danger'
-                        : alert.severity === 'warning'
-                          ? 'bg-ink'
-                          : 'bg-primary'
-                    }`}
-                  />
+                <Link to={alert.link ?? '/alerts'} className="row-3d flex items-start gap-3 p-2.5 rounded-lg hover:bg-ink/5">
+                  <SeverityIcon severity={alert.severity} pending={alert.status === 'pending'} />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-medium text-ink">{alert.title}</span>
+                    <span className="block text-sm font-medium text-ink">
+                      <span className="sr-only">{SEVERITY_LABEL[alert.severity]}: </span>
+                      {alert.title}
+                    </span>
                     <span className="block text-xs text-text-secondary">{alert.message}</span>
                   </span>
                   <span className="text-xs text-text-secondary shrink-0">{formatDate(alert.createdAt)}</span>

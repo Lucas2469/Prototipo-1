@@ -38,7 +38,7 @@ export function RatesPage() {
   if (loading) return <ListPageSkeleton label="Cargando tarifas" />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Tarifas"
         description="Tarifa por hora vigente en cada carril del estacionamiento tarifado."
@@ -86,9 +86,10 @@ export function RatesPage() {
                             min={0.5}
                             max={50}
                             step={0.5}
+                            inputMode="decimal"
                             value={draft ?? String(lane.ratePerHour)}
                             onChange={(e) => setDrafts((d) => ({ ...d, [lane.id]: e.target.value }))}
-                            className="w-24 h-9 px-3 rounded-lg border border-border bg-surface text-ink text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                            className="w-24 h-9 px-3 rounded-lg border border-control-border bg-surface text-ink text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary"
                             aria-label={`Nueva tarifa para ${lane.name}`}
                           />
                           <Button size="sm" disabled={!dirty} loading={saving === lane.id} onClick={() => save(lane.id)}>

@@ -25,6 +25,7 @@ import {
 import { NAV_ITEMS } from '../../config/navigation'
 import { ROLE_LABELS } from '../../config/navigation'
 import { useAuth } from '../../contexts/AuthContext'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import type { UserRole } from '../../types'
 import { cn } from '../../utils/cn'
@@ -67,7 +68,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const location = useLocation()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const closeRef = useRef<HTMLButtonElement>(null)
-  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const asideRef = useRef<HTMLElement>(null)
 
   const filteredItems = user
     ? NAV_ITEMS.filter((item) => (item.roles as readonly UserRole[]).includes(user.role))
@@ -86,20 +87,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
   const hidden = !isDesktop && !open
 
-  // Menú móvil: foco al abrir, Escape para cerrar y devolver el foco al botón que lo abrió
-  useEffect(() => {
-    if (isDesktop || !open) return
-    returnFocusRef.current = document.activeElement as HTMLElement | null
-    closeRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      returnFocusRef.current?.focus?.()
-    }
-  }, [open, isDesktop, onClose])
+  // Menú móvil abierto = diálogo: foco en «Cerrar», Tab no sale del menú, Escape lo cierra
+  // y el foco vuelve al botón «Menú». En escritorio el menú es parte de la página: sin trampa.
+  const isDialog = !isDesktop && open
+  useFocusTrap(asideRef, isDialog, onClose, closeRef)
 
   if (!user) return null
 
@@ -119,14 +110,20 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   return (
     <>
       {open && !isDesktop && (
-        <div className="fixed inset-0 bg-overlay z-(--z-overlay)" onClick={onClose} aria-hidden="true" />
+        <div className="fixed inset-0 bg-overlay backdrop-blur-sm z-(--z-overlay) animate-fade-in" onClick={onClose} aria-hidden="true" />
       )}
 
       <aside
+        ref={asideRef}
         // "inert" saca el menú cerrado del orden de tabulación y del árbol de accesibilidad
         inert={hidden}
+        role={isDialog ? 'dialog' : undefined}
+        aria-modal={isDialog || undefined}
+        aria-label={isDialog ? 'Menú' : undefined}
         className={cn(
-          'fixed top-0 left-0 z-(--z-sidebar) h-full w-64 bg-dark flex flex-col',
+          'fixed top-0 left-0 z-(--z-sidebar) h-full w-64 flex flex-col',
+          // Vidrio oscuro: la luz del fondo se transparenta apenas
+          'bg-dark/88 backdrop-blur-xl backdrop-saturate-150 border-r border-white/6',
           'transition-transform duration-(--duration-slow) ease-(--ease-standard)',
           'lg:translate-x-0 lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:z-auto',
           open ? 'translate-x-0' : '-translate-x-full',
@@ -181,14 +178,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                           onClick={onClose}
                           className={({ isActive }) =>
                             cn(
-                              'relative flex items-center gap-3 px-3 py-2.5 min-h-10 rounded-lg text-sm font-medium transition-colors duration-(--duration-base)',
+                              'group/nav relative flex items-center gap-3 px-3 py-2.5 min-h-10 rounded-lg text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-(--duration-base) ease-(--ease-standard)',
                               isActive
-                                ? 'bg-primary text-on-primary shadow-sm before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-primary-bright'
-                                : 'text-white/70 hover:text-white hover:bg-white/10',
+                                ? 'bg-primary text-on-primary shadow-[0_6px_20px_-6px_var(--color-primary-light)] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-primary-bright'
+                                : 'text-white/70 hover:text-white hover:bg-white/10 hover:translate-x-1',
                             )
                           }
                         >
-                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <Icon className="h-4 w-4 shrink-0 transition-transform duration-(--duration-base) group-hover/nav:scale-115" aria-hidden="true" />
                           <span className="truncate">{item.label}</span>
                         </NavLink>
                       </li>

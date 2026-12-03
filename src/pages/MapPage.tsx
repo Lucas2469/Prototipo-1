@@ -101,7 +101,7 @@ export function MapPage() {
   if (loading) return <MapSkeleton />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Mapa general"
         description="Carriles del estacionamiento tarifado y su disponibilidad en tiempo real."
@@ -139,7 +139,7 @@ export function MapPage() {
           <ParkingMap
             lanes={visibleLanes}
             userLocation={location}
-            height="calc(100vh - 260px)"
+            height="calc(100dvh - 260px)"
             selectedLaneId={selectedLane?.id}
             onLaneSelect={(lane) => {
               setSelectedLane(lane)
@@ -173,7 +173,7 @@ export function MapPage() {
                 {route ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="primary">
-                      <RouteIcon className="h-3 w-3 mr-1 inline" />
+                      <RouteIcon className="h-3 w-3 mr-1 inline" aria-hidden="true" />
                       {formatDistance(route.distanceKm)} · {formatDuration(route.durationMin)}
                       {route.source === 'estimated' ? ' (estimada)' : ''}
                     </Badge>
@@ -184,18 +184,19 @@ export function MapPage() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-primary"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                         Abrir en Google Maps
+                        <span className="sr-only"> (abre en otra pestaña)</span>
                       </a>
                     )}
                     <Button size="sm" variant="outline" onClick={() => setRoute(null)}>
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
                       Quitar ruta
                     </Button>
                   </div>
                 ) : (
                   <Button size="sm" loading={routing} onClick={() => startRoute(selectedLane)}>
-                    <Navigation className="h-3.5 w-3.5" />
+                    <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
                     Cómo llegar
                   </Button>
                 )}
@@ -205,9 +206,9 @@ export function MapPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => toggleFollow(selectedLane)}
-                    aria-label={followed.has(selectedLane.id) ? 'Dejar de seguir' : 'Seguir carril'}
+                    aria-pressed={followed.has(selectedLane.id)}
                   >
-                    <Star className={cn('h-3.5 w-3.5', followed.has(selectedLane.id) && 'fill-current')} />
+                    <Star className={cn('h-3.5 w-3.5', followed.has(selectedLane.id) && 'fill-current')} aria-hidden="true" />
                     {followed.has(selectedLane.id) ? 'Siguiendo' : 'Seguir'}
                   </Button>
                 )}
@@ -220,7 +221,7 @@ export function MapPage() {
           <Card padding="sm">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold text-ink flex items-center gap-2">
-                <Navigation className="h-4 w-4 text-primary" />
+                <Navigation className="h-4 w-4 text-primary" aria-hidden="true" />
                 {place ? `Cerca de «${place.label}»` : location ? 'Carriles cercanos' : 'Carriles'}
               </h2>
               <Badge variant="neutral">{sortedLanes.length}</Badge>
@@ -240,32 +241,24 @@ export function MapPage() {
             role="region"
             aria-label="Lista de carriles"
             tabIndex={0}
-            className="space-y-3 max-h-[calc(100vh-340px)] overflow-y-auto pr-1 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+            className="space-y-3 max-h-[calc(100dvh-340px)] overflow-y-auto pr-1 rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
           >
             {sortedLanes.map((lane) => {
               const distance = reference
                 ? getDistanceKm(reference.latitude, reference.longitude, lane.latitude, lane.longitude)
                 : undefined
               return (
-                <div
+                <LaneCard
                   key={lane.id}
-                  onClick={() => {
+                  lane={lane}
+                  distanceKm={distance}
+                  compact
+                  selected={selectedLane?.id === lane.id}
+                  onSelect={() => {
                     setSelectedLane(lane)
                     setRoute(null)
                   }}
-                  className={cn('cursor-pointer rounded-xl', selectedLane?.id === lane.id && 'ring-2 ring-primary')}
-                >
-                  <LaneCard
-                    lane={lane}
-                    distanceKm={distance}
-                    compact
-                    selected={selectedLane?.id === lane.id}
-                    onSelect={() => {
-                      setSelectedLane(lane)
-                      setRoute(null)
-                    }}
-                  />
-                </div>
+                />
               )
             })}
             {sortedLanes.length === 0 && (

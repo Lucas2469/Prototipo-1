@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { IconButton } from './IconButton'
+import { Button } from './Button'
 
 interface ModalProps {
   open: boolean
@@ -33,49 +35,15 @@ export function Modal({
 
   // Accesibilidad del diálogo: Escape cierra, el foco queda atrapado dentro,
   // y al cerrar vuelve al elemento que lo abrió.
+  useFocusTrap(dialogRef, open, onClose)
+
+  // Sin desplazamiento de la página detrás del diálogo
   useEffect(() => {
     if (!open) return
-    const previouslyFocused = document.activeElement as HTMLElement | null
-    const dialog = dialogRef.current
-    const focusables = () =>
-      Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      ).filter((el) => el.offsetParent !== null)
-    // Foco inicial: primer campo del formulario; si no hay, el diálogo mismo
-    const first = focusables().find((el) => !el.hasAttribute('data-modal-close')) ?? dialog
-    first?.focus({ preventScroll: true })
-
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
-        return
-      }
-      if (e.key !== 'Tab') return
-      const items = focusables()
-      if (items.length === 0) {
-        e.preventDefault()
-        return
-      }
-      const firstItem = items[0]
-      const lastItem = items[items.length - 1]
-      if (e.shiftKey && (document.activeElement === firstItem || document.activeElement === dialog)) {
-        e.preventDefault()
-        lastItem.focus()
-      } else if (!e.shiftKey && document.activeElement === lastItem) {
-        e.preventDefault()
-        firstItem.focus()
-      }
-    }
-    document.addEventListener('keydown', handleKey)
     document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', handleKey)
       document.body.style.overflow = ''
-      previouslyFocused?.focus?.()
     }
-    // onClose cambia en cada render del padre: solo reaccionamos a abrir/cerrar
   }, [open])
 
   if (!open) return null
@@ -84,7 +52,7 @@ export function Modal({
   return createPortal(
     <div className="fixed inset-0 z-(--z-modal) flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-overlay backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 bg-overlay backdrop-blur-md animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -96,7 +64,7 @@ export function Modal({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          'relative w-full outline-none bg-surface rounded-2xl neu-raised animate-fade-in max-h-[calc(100dvh-2rem)] flex flex-col',
+          'relative w-full outline-none glass-strong rounded-2xl dialog-enter max-h-[calc(100dvh-2rem)] flex flex-col',
           sizeClasses[size],
         )}
       >
@@ -113,7 +81,7 @@ export function Modal({
             <X className="h-5 w-5" aria-hidden="true" />
           </IconButton>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-5 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>,
     document.body,
@@ -144,26 +112,15 @@ export function ConfirmDialog({
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm">
       <p className="text-sm text-text-secondary mb-6">{message}</p>
-      <div className="flex justify-end gap-3">
-        <button
-          onClick={onClose}
-          className="h-10 px-4 text-sm font-medium text-text-secondary hover:text-ink transition-colors"
-        >
+      {/* Cancelar a la izquierda y la acción a la derecha; en el celular, la acción queda arriba
+          (más cerca del pulgar) y ambos ocupan todo el ancho */}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+        <Button variant="ghost" onClick={onClose} disabled={loading} className="w-full sm:w-auto">
           {cancelLabel}
-        </button>
-        <button
-          onClick={onConfirm}
-          disabled={loading}
-          className={cn(
-            'h-10 px-4 rounded-lg text-sm font-medium transition-colors',
-            variant === 'danger'
-              ? 'bg-danger text-on-danger hover:bg-danger/90'
-              : 'bg-primary text-on-primary hover:bg-primary-dark',
-            loading && 'opacity-50 cursor-not-allowed',
-          )}
-        >
+        </Button>
+        <Button variant={variant} onClick={onConfirm} loading={loading} className="w-full sm:w-auto">
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </Modal>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Database, Save, ShieldAlert } from 'lucide-react'
 import { PageHeader } from '../components/layout/Header'
 import { Alert } from '../components/ui/Alert'
@@ -35,10 +35,11 @@ function Range({
   format: (value: number) => string
   onChange: (value: number) => void
 }) {
+  const id = useId()
   return (
     <div>
       <div className="flex items-center justify-between">
-        <label className="text-sm font-medium text-ink">{label}</label>
+        <label htmlFor={id} className="text-sm font-medium text-ink">{label}</label>
         <span className="text-sm font-semibold text-primary tabular-nums">{format(value)}</span>
       </div>
       <input
@@ -49,9 +50,11 @@ function Range({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         className="w-full mt-2 accent-primary"
-        aria-label={label}
+        id={id}
+        aria-valuetext={format(value)}
+        aria-describedby={hint ? `${id}-hint` : undefined}
       />
-      {hint && <p className="text-xs text-text-secondary">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="text-xs text-text-secondary">{hint}</p>}
     </div>
   )
 }

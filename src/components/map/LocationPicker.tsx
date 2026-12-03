@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import { CircleMarker, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { AlertTriangle, LocateFixed } from 'lucide-react'
 import { MAP_DEFAULT_CENTER } from '../../config/app'

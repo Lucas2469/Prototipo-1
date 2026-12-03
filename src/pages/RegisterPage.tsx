@@ -66,7 +66,9 @@ export function RegisterPage() {
     <div className="min-h-dvh flex">
       <div className="hidden lg:flex lg:w-1/2 bg-dark relative overflow-hidden items-center justify-center p-12">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-danger/10" />
-        <div className="relative text-center max-w-md animate-fade-in">
+        <div className="glow-orb h-96 w-96 -left-20 -top-10 bg-primary-light" aria-hidden="true" />
+        <div className="glow-orb h-80 w-80 -right-10 bottom-0 bg-info/60 [animation-delay:-7s]" aria-hidden="true" />
+        <div className="relative text-center max-w-md animate-fade-in glass-dark rounded-3xl px-10 py-12">
           <AppLogo size="lg" showText={false} className="mx-auto mb-6" inverted />
           <h2 className="text-3xl font-bold text-white mb-3">{APP_NAME}</h2>
           <p className="text-white/70 leading-relaxed">
@@ -77,13 +79,15 @@ export function RegisterPage() {
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-6 bg-surface-muted">
-        <div className="w-full max-w-md animate-fade-in">
+      <div className="relative flex-1 flex items-center justify-center overflow-hidden p-6">
+        <div className="glow-orb h-80 w-80 -right-16 top-0 bg-primary-light/50" aria-hidden="true" />
+        <div className="glow-orb h-72 w-72 -left-10 bottom-0 bg-info/25 [animation-delay:-9s]" aria-hidden="true" />
+        <div className="relative w-full max-w-md page-enter">
           <div className="lg:hidden mb-8 flex justify-center">
             <AppLogo size="md" />
           </div>
 
-          <Card padding="lg">
+          <Card padding="lg" variant="glass">
             <h1 className="text-2xl font-bold text-ink mb-1">Crear cuenta de conductor</h1>
             <p className="text-sm text-text-secondary mb-6">
               El registro es para conductores. Las cuentas administrativas las asigna el

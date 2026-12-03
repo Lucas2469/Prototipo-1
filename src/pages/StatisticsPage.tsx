@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { Clock, Flame, ParkingCircle, TrendingUp } from 'lucide-react'
 import {
   Bar,
@@ -39,6 +40,7 @@ function barColor(value: number): string {
 
 /** Métricas de demanda y ocupación (perfil, módulo 5.6) */
 export function StatisticsPage() {
+  const reduceMotion = useReducedMotion()
   const lanes = useScopedLanes()
   const [laneFilter, setLaneFilter] = useState('all')
   const [period, setPeriod] = useState('14')
@@ -76,7 +78,7 @@ export function StatisticsPage() {
   if (loading) return <ChartsPageSkeleton label="Cargando historial de ocupación" />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Estadísticas"
         description="Horas de mayor demanda y tasa de ocupación promedio por carril."
@@ -148,7 +150,7 @@ export function StatisticsPage() {
                 domain={[0, 100]}
               />
               <Tooltip {...TOOLTIP_PROPS} />
-              <Bar dataKey="occupancy" name="Ocupación" radius={[4, 4, 0, 0]}>
+              <Bar isAnimationActive={!reduceMotion} dataKey="occupancy" name="Ocupación" radius={[4, 4, 0, 0]}>
                 {data.byHour.map((h) => (
                   <Cell key={h.hour} fill={barColor(h.occupancy)} />
                 ))}
@@ -179,7 +181,7 @@ export function StatisticsPage() {
                 width={130}
               />
               <Tooltip {...TOOLTIP_PROPS} />
-              <Bar dataKey="promedio" name="Ocupación promedio" radius={[0, 4, 4, 0]}>
+              <Bar isAnimationActive={!reduceMotion} dataKey="promedio" name="Ocupación promedio" radius={[0, 4, 4, 0]}>
                 {data.perLane.map((l) => (
                   <Cell key={l.laneName} fill={barColor(l.promedio)} />
                 ))}
@@ -214,7 +216,7 @@ export function StatisticsPage() {
                 domain={[0, 100]}
               />
               <Tooltip {...TOOLTIP_PROPS} />
-              <Line type="monotone" dataKey="occupancy" name="Ocupación" stroke="var(--color-primary)" strokeWidth={2} dot={{ r: 2 }} />
+              <Line isAnimationActive={!reduceMotion} type="monotone" dataKey="occupancy" name="Ocupación" stroke="var(--color-primary)" strokeWidth={2} dot={{ r: 2 }} />
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>

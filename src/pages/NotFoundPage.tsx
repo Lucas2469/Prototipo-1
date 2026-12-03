@@ -22,7 +22,7 @@ export function NotFoundPage() {
       <main id="contenido-principal" className="flex-1 flex items-center justify-center px-4 pb-16">
         <section
           aria-labelledby="titulo-404"
-          className="w-full max-w-xl rounded-3xl bg-surface neu-raised p-8 sm:p-10 text-center animate-fade-in"
+          className="w-full max-w-xl rounded-3xl glass-card p-8 sm:p-10 text-center animate-fade-in"
         >
           <div className="text-primary mx-auto w-full max-w-sm" aria-hidden="true">
             <BrandMark spinning />

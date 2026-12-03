@@ -71,7 +71,7 @@ export function ReportsPage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Reportes"
         description="Reportes para la toma de decisiones de la administración del estacionamiento tarifado."

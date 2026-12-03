@@ -52,3 +52,6 @@ _tmp/
 # Caché local de Firebase CLI y archivo vacío creado por error en PowerShell
 .firebase/
 $null
+
+# Archivos temporales de trabajo de Claude
+Claude outputs/

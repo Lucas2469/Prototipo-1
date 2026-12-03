@@ -592,7 +592,7 @@ export function UsersPage() {
   ]
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Usuarios"
         description="Alta, edición, roles y baja de cuentas del sistema."
@@ -647,7 +647,7 @@ export function UsersPage() {
         <SearchBar
           value={search}
           onChange={setSearch}
-          placeholder="Buscar por nombre o correo..."
+          placeholder="Buscar por nombre o correo…"
           className="sm:max-w-sm flex-1"
         />
         <Select
@@ -799,7 +799,7 @@ export function UsersPage() {
         )}
       </Card>
 
-      <details className="group mt-5 rounded-2xl neu-raised-xs bg-surface">
+      <details className="group mt-5 rounded-2xl glass-card">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-ink">
           ¿Qué puede hacer cada rol?
           <ChevronDown className="h-4 w-4 text-text-secondary transition-transform group-open:rotate-180" aria-hidden="true" />

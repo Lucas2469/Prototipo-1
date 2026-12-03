@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { Link } from 'react-router-dom'
 import { Camera, Car, Hand, ParkingCircle, TrendingUp } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -27,6 +28,7 @@ const BAR_COLORS = {
 }
 
 export function OccupancyPage() {
+  const reduceMotion = useReducedMotion()
   const { lanes, loading: lanesLoading } = useScopedLanesState()
   const { spaces, loading: spacesLoading } = useAllSpacesState()
   const { cameras, loading: camerasLoading } = useCamerasState()
@@ -51,7 +53,7 @@ export function OccupancyPage() {
   if (lanesLoading || spacesLoading || camerasLoading || historyLoading) return <ChartsPageSkeleton />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Ocupación en vivo"
         description="Estado de cada espacio, sincronizado con lo que detectan las cámaras."
@@ -109,8 +111,8 @@ export function OccupancyPage() {
 
               <div className="h-2 rounded-full bg-surface-muted overflow-hidden mb-3">
                 <div
-                  className={cn('h-full rounded-full transition-all duration-700', BAR_COLORS[level])}
-                  style={{ width: `${rate}%` }}
+                  className={cn('h-full w-full origin-left rounded-full transition-transform duration-700', BAR_COLORS[level])}
+                  style={{ transform: `scaleX(${rate / 100})` }}
                 />
               </div>
 
@@ -144,6 +146,7 @@ export function OccupancyPage() {
               />
               <Tooltip {...TOOLTIP_PROPS} />
               <Area
+                isAnimationActive={!reduceMotion}
                 type="monotone"
                 dataKey="occupancy"
                 name="Ocupación"

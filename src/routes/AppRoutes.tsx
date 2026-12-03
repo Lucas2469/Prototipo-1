@@ -4,12 +4,15 @@ import { AuthProvider } from '../contexts/AuthContext'
 import { ToastProvider } from '../contexts/ToastContext'
 import { AppShell } from '../components/layout/AppShell'
 import { ProtectedRoute, RoleRedirect } from './ProtectedRoute'
-import { LandingPage } from '../pages/LandingPage'
-import { LoginPage } from '../pages/LoginPage'
-import { RegisterPage } from '../pages/RegisterPage'
-import { ForgotPasswordPage } from '../pages/ForgotPasswordPage'
-import { NotFoundPage } from '../pages/NotFoundPage'
 import { StorageNotice } from '../components/legal/StorageNotice'
+import { AppLoader } from '../components/brand/AppLoader'
+// Las pantallas públicas también se cargan bajo demanda: la portada no descarga el formulario de
+// acceso ni el de registro, y el inicio de sesión no descarga la escena 3D de la portada.
+const LandingPage = lazy(() => import('../pages/LandingPage').then((m) => ({ default: m.LandingPage })))
+const LoginPage = lazy(() => import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })))
+const RegisterPage = lazy(() => import('../pages/RegisterPage').then((m) => ({ default: m.RegisterPage })))
+const ForgotPasswordPage = lazy(() => import('../pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })))
+const NotFoundPage = lazy(() => import('../pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 const PrivacyPage = lazy(() => import('../pages/legal/PrivacyPage').then((m) => ({ default: m.PrivacyPage })))
 const TermsPage = lazy(() => import('../pages/legal/TermsPage').then((m) => ({ default: m.TermsPage })))
 const CameraSignPage = lazy(() => import('../pages/legal/CameraSignPage').then((m) => ({ default: m.CameraSignPage })))
@@ -42,6 +45,7 @@ export function AppRoutes() {
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
+          <Suspense fallback={<AppLoader fullScreen message="Cargando…" />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -226,6 +230,7 @@ export function AppRoutes() {
 
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          </Suspense>
           <StorageNotice />
         </ToastProvider>
       </AuthProvider>

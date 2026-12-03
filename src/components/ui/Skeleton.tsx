@@ -29,7 +29,7 @@ export function SkeletonRegion({
       {children}
       {/* Sello de carga: flota abajo para no mover el contenido cuando llegan los datos */}
       <div
-        className="pointer-events-none fixed bottom-24 lg:bottom-5 left-1/2 -translate-x-1/2 z-(--z-toast) flex items-center gap-2.5 rounded-full bg-dark/95 pl-3 pr-4 py-2 shadow-lg animate-fade-in"
+        className="pointer-events-none fixed bottom-24 lg:bottom-5 left-1/2 -translate-x-1/2 z-(--z-toast) flex items-center gap-2.5 rounded-full glass-dark pl-3 pr-4 py-2 toast-enter"
         aria-hidden="true"
       >
         <BrandMark variant="mark" spinning className="w-14 text-primary-bright" strokeWidth={5} />
@@ -51,7 +51,7 @@ export function SkeletonText({ lines = 3, className }: { lines?: number; classNa
 
 export function SkeletonCard({ className }: { className?: string }) {
   return (
-    <div className={cn('bg-surface rounded-2xl neu-raised-sm p-5 space-y-3', className)} aria-hidden="true">
+    <div className={cn('glass-card rounded-2xl p-5 space-y-3', className)} aria-hidden="true">
       <Skeleton className="h-4 w-1/3" />
       <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-3 w-2/3" />
@@ -84,7 +84,7 @@ export function SkeletonStatGrid({ count = 4 }: { count?: number }) {
 
 export function SkeletonTable({ rows = 5, columns = 5, className }: { rows?: number; columns?: number; className?: string }) {
   return (
-    <div className={cn('bg-surface rounded-2xl neu-raised-sm overflow-hidden', className)} aria-hidden="true">
+    <div className={cn('glass-card rounded-2xl overflow-hidden', className)} aria-hidden="true">
       <div className="flex gap-4 px-5 py-3.5 border-b border-border">
         {Array.from({ length: columns }, (_, i) => (
           <Skeleton key={i} className="h-3 flex-1" />
@@ -103,7 +103,7 @@ export function SkeletonTable({ rows = 5, columns = 5, className }: { rows?: num
 
 export function SkeletonChart({ className }: { className?: string }) {
   return (
-    <div className={cn('bg-surface rounded-2xl neu-raised-sm p-5 space-y-4', className)} aria-hidden="true">
+    <div className={cn('glass-card rounded-2xl p-5 space-y-4', className)} aria-hidden="true">
       <Skeleton className="h-5 w-40" />
       <Skeleton className="h-3 w-64 max-w-full" />
       <Skeleton className="h-56 w-full" />
@@ -115,7 +115,7 @@ export function SkeletonList({ rows = 4 }: { rows?: number }) {
   return (
     <div className="space-y-3" aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="bg-surface rounded-2xl neu-raised-sm p-4 flex items-center gap-4">
+        <div key={i} className="glass-card rounded-2xl p-4 flex items-center gap-4">
           <Skeleton className="h-10 w-10 rounded-full shrink-0" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-1/3" />

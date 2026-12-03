@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useReducedMotion } from './useReducedMotion'
 
 /**
  * Número que sube suavemente hasta su valor (da sensación de "en vivo").
@@ -7,9 +8,9 @@ import { useEffect, useRef, useState } from 'react'
 export function useCountUp(target: number, durationMs = 700): number {
   const [shown, setShown] = useState(target)
   const from = useRef(target)
+  const reduce = useReducedMotion()
 
   useEffect(() => {
-    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (reduce || from.current === target) {
       from.current = target
       setShown(target)
@@ -30,7 +31,7 @@ export function useCountUp(target: number, durationMs = 700): number {
       cancelAnimationFrame(frame)
       from.current = target
     }
-  }, [target, durationMs])
+  }, [target, durationMs, reduce])
 
   return shown
 }

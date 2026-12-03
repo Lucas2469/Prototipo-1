@@ -58,7 +58,7 @@ function ScanLoader({ pct, message, onCancel }: { pct: number; message: string; 
         <p className="relative text-3xl font-bold tabular-nums">{percent} %</p>
         <p className="relative max-w-md px-4 text-center text-sm text-white/80">{message}</p>
         <div className="relative h-2 w-2/3 max-w-sm overflow-hidden rounded-full bg-white/15">
-          <div className="h-full rounded-full bg-white/80 transition-all duration-300" style={{ width: `${percent}%` }} />
+          <div className="h-full w-full origin-left rounded-full bg-white/80 transition-transform duration-300" style={{ transform: `scaleX(${percent / 100})` }} />
         </div>
       </div>
       <ol className="mt-4 grid gap-1.5 text-sm sm:grid-cols-2">

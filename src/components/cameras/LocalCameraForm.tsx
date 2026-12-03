@@ -29,7 +29,7 @@ export function LocalCameraForm({ onUse, disabled }: { onUse: (url: string) => v
   }
 
   return (
-    <details className="mt-4 rounded-2xl neu-inset-sm bg-surface-muted/40 p-4 group">
+    <details className="mt-4 rounded-2xl bg-ink/4 ring-1 ring-inset ring-ink/8 p-4 group">
       <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink">
         <Router className="h-4 w-4 text-primary" aria-hidden="true" />
         Cámara de seguridad en mi red local (HTTP / MJPEG)

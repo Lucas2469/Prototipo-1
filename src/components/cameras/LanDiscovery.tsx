@@ -33,7 +33,7 @@ function CameraRow({ camera, onUse }: { camera: DiscoveredCamera; onUse: (url: s
   }
 
   return (
-    <li className="rounded-xl neu-raised-xs bg-surface p-3">
+    <li className="rounded-xl glass-card p-3">
       <div className="flex flex-wrap items-center gap-3">
         <Video className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
@@ -99,7 +99,7 @@ export function LanDiscovery({ disabled, onUse }: { disabled?: boolean; onUse: (
   }
 
   return (
-    <section className="mt-4 rounded-2xl neu-inset-sm bg-surface-muted/40 p-4" aria-labelledby="lan-title">
+    <section className="mt-4 rounded-2xl bg-ink/4 ring-1 ring-inset ring-ink/8 p-4" aria-labelledby="lan-title">
       <div className="flex flex-wrap items-center gap-3">
         <Radar className="h-5 w-5 text-primary" aria-hidden="true" />
         <h3 id="lan-title" className="font-medium text-ink flex-1">Buscar cámaras en mi red</h3>

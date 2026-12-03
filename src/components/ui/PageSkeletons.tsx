@@ -64,7 +64,7 @@ export function CardGridSkeleton({ label = 'Cargando', count = 6 }: { label?: st
       <SkeletonPageHeader withAction />
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4" aria-hidden="true">
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="bg-surface rounded-2xl neu-raised-sm p-5 space-y-4">
+          <div key={i} className="glass-card rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-6 w-20 rounded-full" />
@@ -90,7 +90,7 @@ export function MapSkeleton() {
         <Skeleton className="h-[28rem] rounded-xl" />
         <div className="space-y-3">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="bg-surface rounded-2xl neu-raised-sm p-4 space-y-2">
+            <div key={i} className="glass-card rounded-2xl p-4 space-y-2">
               <Skeleton className="h-4 w-1/2" />
               <Skeleton className="h-3 w-3/4" />
               <Skeleton className="h-3 w-1/3" />

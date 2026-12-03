@@ -61,7 +61,7 @@ export function AlertsPage() {
   if (alertsLoading || lanesLoading) return <ListPageSkeleton />
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Alertas"
         description="Fallas de cámara, contingencias y eventos detectados por el sistema."

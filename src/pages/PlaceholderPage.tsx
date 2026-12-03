@@ -9,7 +9,7 @@ interface PlaceholderPageProps {
 
 export function PlaceholderPage({ title, description }: PlaceholderPageProps) {
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader title={title} description={description} />
       <EmptyState
         icon={<Construction className="h-7 w-7" />}

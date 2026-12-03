@@ -51,7 +51,7 @@ export function ContingencyPage() {
 
   if (!lane || !user) {
     return (
-      <div className="animate-fade-in">
+      <div>
         <PageHeader title="Contingencia manual" description="Actualización manual de la disponibilidad." />
         <EmptyState
           icon={<Hand className="h-7 w-7" />}
@@ -121,7 +121,7 @@ export function ContingencyPage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <PageHeader
         title="Contingencia manual"
         description="Actualiza la disponibilidad a mano cuando el reconocimiento automático no está disponible."

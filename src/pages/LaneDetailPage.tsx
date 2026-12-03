@@ -76,7 +76,7 @@ export function LaneDetailPage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    <div>
       <Link
         to={isAdmin ? '/lanes' : '/map'}
         className="inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-primary mb-4"
@@ -197,7 +197,7 @@ export function LaneDetailPage() {
               </div>
             </div>
             <div className="mt-4 h-2 rounded-full bg-surface-muted overflow-hidden">
-              <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${rate}%` }} />
+              <div className="h-full w-full origin-left bg-primary rounded-full transition-transform duration-500" style={{ transform: `scaleX(${rate / 100})` }} />
             </div>
             <p className="text-xs text-text-secondary mt-3">
               Actualizado {formatRelative(lane.updatedAt)}
